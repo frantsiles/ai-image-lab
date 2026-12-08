@@ -8,6 +8,7 @@ import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolRegistry
 import com.frantsiles.aiimagelab.core.ai.ToolResult
+import com.frantsiles.aiimagelab.core.ai.describe
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkRunner
 import com.frantsiles.aiimagelab.core.ai.device.DeviceInfoProvider
@@ -61,7 +62,7 @@ class LabViewModel @Inject internal constructor(
     }
 
     private suspend fun measure(tool: ImageTool, config: BenchmarkConfig): ToolStatus {
-        val input = testImages.create(config.inputSize)
+        val input = testImages.create(tool.benchmarkInputSize ?: config.inputSize)
         return try {
             (tool.prepare() as? ToolResult.Failure)?.let { return ToolStatus.Failed(it.error.describe()) }
             var lastOutput: Bitmap? = null
@@ -85,12 +86,6 @@ class LabViewModel @Inject internal constructor(
         state.copy(tools = state.tools.map { if (it.id == toolId) it.copy(status = status) else it })
     }
 
-    private fun ImageTool.toUi() = ToolUi(id, displayName, description, backend, runtime)
+    private fun ImageTool.toUi() = ToolUi(id, displayName, description, backend, runtime, benchmarkInputSize)
 
-    private fun ToolError.describe(): String = when (this) {
-        is ToolError.ModelNotFound -> "Modelo no encontrado: $modelName"
-        is ToolError.BackendUnavailable -> "Backend $backend no disponible: $reason"
-        is ToolError.OutOfMemory -> "Sin memoria suficiente"
-        is ToolError.Failed -> cause.message ?: cause.javaClass.simpleName
-    }
 }

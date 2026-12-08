@@ -120,6 +120,9 @@ private fun ToolCard(tool: ToolUi, runEnabled: Boolean, onRun: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tool.name, style = MaterialTheme.typography.titleSmall)
             Text(tool.description, style = MaterialTheme.typography.bodySmall)
+            tool.benchmarkInputSize?.let {
+                Text(stringResource(R.string.lab_tool_input_size, it), style = MaterialTheme.typography.labelSmall)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = {}, label = { Text(tool.backend.name) })
                 AssistChip(onClick = {}, label = { Text(tool.runtime) })

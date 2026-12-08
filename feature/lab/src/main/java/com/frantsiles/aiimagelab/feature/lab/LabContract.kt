@@ -23,6 +23,8 @@ data class ToolUi(
     val description: String,
     val backend: InferenceBackend,
     val runtime: String,
+    /** Lado de la imagen de prueba, si la herramienta usa uno distinto del general. */
+    val benchmarkInputSize: Int? = null,
     val status: ToolStatus = ToolStatus.Idle,
 )
 

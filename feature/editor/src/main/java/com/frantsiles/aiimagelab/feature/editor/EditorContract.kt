@@ -4,11 +4,12 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
+import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
 
 /** Herramienta activa en la barra inferior. */
-enum class EditorMode { Idle, Adjust, Crop }
+enum class EditorMode { Idle, Adjust, Crop, Ai }
 
 @Immutable
 data class EditorUiState(
@@ -21,8 +22,8 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     /** La imagen tiene fondo transparente: se muestra sobre un damero y se exporta como PNG. */
     val hasTransparency: Boolean = false,
-    /** Hay al menos una herramienta de quitar fondo registrada. */
-    val canRemoveBackground: Boolean = false,
+    /** Tareas de IA con al menos una herramienta registrada, en el orden en que se muestran. */
+    val aiTasks: List<ToolTask> = emptyList(),
     val message: EditorMessage? = null,
 ) {
     val hasImage: Boolean get() = image != null
@@ -34,7 +35,7 @@ sealed interface EditorMessage {
     data object LoadFailed : EditorMessage
     data object SaveFailed : EditorMessage
     data object OutOfMemory : EditorMessage
-    data class BackgroundRemoved(val durationMs: Long, val backend: InferenceBackend) : EditorMessage
+    data class AiTaskDone(val task: ToolTask, val durationMs: Long, val backend: InferenceBackend) : EditorMessage
     data class AiFailed(val reason: String) : EditorMessage
 }
 
@@ -49,7 +50,7 @@ sealed interface EditorIntent {
     data object CancelMode : EditorIntent
     data object RotateRight : EditorIntent
     data object FlipHorizontal : EditorIntent
-    data object RemoveBackground : EditorIntent
+    data class RunAiTask(val task: ToolTask) : EditorIntent
     data object Undo : EditorIntent
     data object Save : EditorIntent
     data object MessageShown : EditorIntent

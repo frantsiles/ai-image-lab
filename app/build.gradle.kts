@@ -39,6 +39,7 @@ dependencies {
     implementation(project(":feature:editor"))
     implementation(project(":feature:lab"))
     implementation(project(":ai:mediapipe"))
+    implementation(project(":ai:litert"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

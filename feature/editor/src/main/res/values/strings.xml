@@ -10,7 +10,10 @@
     <string name="editor_tool_crop">Recortar</string>
     <string name="editor_tool_rotate">Rotar</string>
     <string name="editor_tool_flip">Voltear</string>
-    <string name="editor_tool_remove_bg">Sin fondo</string>
+    <string name="editor_tool_ai">IA</string>
+    <string name="editor_ai_remove_bg">Quitar fondo</string>
+    <string name="editor_ai_super_resolution">Mejorar resolución ×4</string>
+    <string name="editor_close">Cerrar</string>
     <string name="editor_apply">Aplicar</string>
     <string name="editor_cancel">Cancelar</string>
     <string name="editor_reset">Restablecer</string>
@@ -21,7 +24,7 @@
     <string name="editor_msg_load_failed">No se pudo abrir la imagen</string>
     <string name="editor_msg_save_failed">No se pudo guardar la imagen</string>
     <string name="editor_msg_oom">La imagen es demasiado grande para la memoria disponible</string>
-    <string name="editor_msg_bg_removed">Fondo quitado en %1$d ms (%2$s)</string>
-    <string name="editor_msg_ai_failed">No se pudo quitar el fondo: %1$s</string>
+    <string name="editor_msg_ai_done">%1$s: listo en %2$d ms (%3$s)</string>
+    <string name="editor_msg_ai_failed">La herramienta de IA falló: %1$s</string>
     <string name="editor_image_description">Imagen en edición</string>
 </resources>

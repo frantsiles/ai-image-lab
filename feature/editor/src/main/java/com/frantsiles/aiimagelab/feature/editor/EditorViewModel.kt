@@ -10,6 +10,7 @@ import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolRegistry
 import com.frantsiles.aiimagelab.core.ai.ToolResult
+import com.frantsiles.aiimagelab.core.ai.describe
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.DefaultDispatcher
@@ -43,12 +44,13 @@ class EditorViewModel @Inject constructor(
     @param:DefaultDispatcher private val processingDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
-    /** Herramientas de quitar fondo en el orden de preferencia de backend. */
-    private val backgroundTools: List<ImageTool> = toolRegistry.tools
-        .filter { it.task == ToolTask.BACKGROUND_REMOVAL }
+    /** Herramientas de IA por tarea, cada lista en el orden de preferencia de backend. */
+    private val toolsByTask: Map<ToolTask, List<ImageTool>> = toolRegistry.tools
+        .filter { it.task in AI_TASKS }
         .sortedBy { config.backendPreference.indexOf(it.backend).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+        .groupBy { it.task }
 
-    private val _uiState = MutableStateFlow(EditorUiState(canRemoveBackground = backgroundTools.isNotEmpty()))
+    private val _uiState = MutableStateFlow(EditorUiState(aiTasks = AI_TASKS.filter { it in toolsByTask }))
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     /** Imagen de trabajo. Vive aquí y no en el estado: la UI solo recibe un ImageBitmap. */
@@ -72,7 +74,7 @@ class EditorViewModel @Inject constructor(
             is EditorIntent.CancelMode -> resetMode()
             is EditorIntent.RotateRight -> edit { processor.rotate(it) }
             is EditorIntent.FlipHorizontal -> edit { processor.flipHorizontal(it) }
-            is EditorIntent.RemoveBackground -> removeBackground()
+            is EditorIntent.RunAiTask -> runAiTask(intent.task)
             is EditorIntent.Undo -> undo()
             is EditorIntent.Save -> save()
             is EditorIntent.MessageShown -> _uiState.update { it.copy(message = null) }
@@ -103,14 +105,15 @@ class EditorViewModel @Inject constructor(
     }
 
     /**
-     * Prueba las herramientas en orden de preferencia y usa la primera cuyo backend esté
-     * disponible. Solo se mide [ImageTool.process]; la carga del modelo ocurre una vez.
+     * Prueba las herramientas de la tarea en orden de preferencia y usa la primera cuyo backend
+     * esté disponible. Solo se mide [ImageTool.process]; la carga del modelo ocurre una vez.
      */
-    private fun removeBackground() {
+    private fun runAiTask(task: ToolTask) {
         val source = current ?: return
+        val tools = toolsByTask[task].orEmpty()
         runBusy {
             var lastError: ToolError? = null
-            for (tool in backgroundTools) {
+            for (tool in tools) {
                 val prepared = tool.prepare()
                 if (prepared is ToolResult.Failure) {
                     lastError = prepared.error
@@ -119,9 +122,10 @@ class EditorViewModel @Inject constructor(
                 val start = SystemClock.elapsedRealtime()
                 when (val result = tool.process(source.bitmap)) {
                     is ToolResult.Success -> {
-                        commit(source, Frame(result.value, hasTransparency = true))
+                        val transparent = task == ToolTask.BACKGROUND_REMOVAL || source.hasTransparency
+                        commit(source, Frame(result.value, transparent))
                         val elapsed = SystemClock.elapsedRealtime() - start
-                        _uiState.update { it.copy(message = EditorMessage.BackgroundRemoved(elapsed, tool.backend)) }
+                        _uiState.update { it.copy(message = EditorMessage.AiTaskDone(task, elapsed, tool.backend)) }
                         return@runBusy
                     }
                     is ToolResult.Failure -> {
@@ -195,14 +199,10 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    private fun ToolError.describe(): String = when (this) {
-        is ToolError.ModelNotFound -> "Modelo no encontrado: $modelName"
-        is ToolError.BackendUnavailable -> "$backend no disponible: $reason"
-        is ToolError.OutOfMemory -> "Sin memoria suficiente"
-        is ToolError.Failed -> cause.message ?: cause.javaClass.simpleName
-    }
 
     private companion object {
+        /** Tareas de IA que ofrece el editor, en el orden en que se muestran. */
+        val AI_TASKS = listOf(ToolTask.BACKGROUND_REMOVAL, ToolTask.SUPER_RESOLUTION)
         val EXPORT_TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
     }
 }

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.ColorMatrixFactory
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
@@ -216,13 +219,14 @@ private fun EditorBottomBar(state: EditorUiState, onIntent: (EditorIntent) -> Un
             ToolItem(Icons.Default.Flip, R.string.editor_tool_flip, enabled) {
                 onIntent(EditorIntent.FlipHorizontal)
             }
-            if (state.canRemoveBackground) {
-                ToolItem(Icons.Default.AutoFixHigh, R.string.editor_tool_remove_bg, enabled) {
-                    onIntent(EditorIntent.RemoveBackground)
+            if (state.aiTasks.isNotEmpty()) {
+                ToolItem(Icons.Default.AutoAwesome, R.string.editor_tool_ai, enabled) {
+                    onIntent(EditorIntent.SetMode(EditorMode.Ai))
                 }
             }
         }
         EditorMode.Adjust -> AdjustPanel(state, onIntent)
+        EditorMode.Ai -> AiPanel(state, onIntent)
         EditorMode.Crop -> ConfirmBar(
             busy = state.isBusy,
             onCancel = { onIntent(EditorIntent.CancelMode) },
@@ -282,6 +286,44 @@ private fun AdjustPanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) 
     }
 }
 
+/** Acciones de IA disponibles; cada una se ejecuta al tocarla. */
+@Composable
+private fun AiPanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
+    Surface(tonalElevation = 3.dp) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            state.aiTasks.forEach { task ->
+                FilledTonalButton(
+                    onClick = { onIntent(EditorIntent.RunAiTask(task)) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(task.icon(), contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(task.labelRes()))
+                }
+            }
+            TextButton(onClick = { onIntent(EditorIntent.CancelMode) }, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.editor_close))
+            }
+        }
+    }
+}
+
+private fun ToolTask.icon(): ImageVector = when (this) {
+    ToolTask.BACKGROUND_REMOVAL -> Icons.Default.AutoFixHigh
+    ToolTask.SUPER_RESOLUTION -> Icons.Default.HighQuality
+    ToolTask.REFERENCE -> Icons.Default.Tune
+}
+
+private fun ToolTask.labelRes(): Int = when (this) {
+    ToolTask.BACKGROUND_REMOVAL -> R.string.editor_ai_remove_bg
+    ToolTask.SUPER_RESOLUTION -> R.string.editor_ai_super_resolution
+    ToolTask.REFERENCE -> R.string.editor_tool_adjust
+}
+
 @Composable
 private fun LabeledSlider(
     labelRes: Int,
@@ -312,8 +354,12 @@ private fun messageText(message: EditorMessage): String = when (message) {
     EditorMessage.LoadFailed -> stringResource(R.string.editor_msg_load_failed)
     EditorMessage.SaveFailed -> stringResource(R.string.editor_msg_save_failed)
     EditorMessage.OutOfMemory -> stringResource(R.string.editor_msg_oom)
-    is EditorMessage.BackgroundRemoved ->
-        stringResource(R.string.editor_msg_bg_removed, message.durationMs, message.backend.name)
+    is EditorMessage.AiTaskDone -> stringResource(
+        R.string.editor_msg_ai_done,
+        stringResource(message.task.labelRes()),
+        message.durationMs,
+        message.backend.name,
+    )
     is EditorMessage.AiFailed -> stringResource(R.string.editor_msg_ai_failed, message.reason)
 }
 
