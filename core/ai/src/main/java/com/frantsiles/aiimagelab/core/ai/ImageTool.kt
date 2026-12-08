@@ -5,6 +5,14 @@ import android.graphics.Bitmap
 /** Dónde corre la inferencia. Permite comparar el mismo modelo en distintos backends. */
 enum class InferenceBackend { CPU, GPU, NPU }
 
+/** Qué hace la herramienta. El editor busca herramientas por tarea, no por id. */
+enum class ToolTask {
+    /** Herramientas sin IA que sirven como línea base de tiempos. */
+    REFERENCE,
+    /** Deja el fondo transparente; la salida tiene canal alfa. */
+    BACKGROUND_REMOVAL,
+}
+
 /**
  * Contrato común de toda herramienta de IA (o de referencia) que transforma una imagen.
  * Cada runtime (LiteRT, MediaPipe, ONNX Runtime, MNN…) es una implementación distinta;
@@ -19,6 +27,7 @@ interface ImageTool {
     val displayName: String
     val description: String
     val backend: InferenceBackend
+    val task: ToolTask
     /** Nombre del runtime para mostrar en el laboratorio, p. ej. "LiteRT 1.x". */
     val runtime: String
 

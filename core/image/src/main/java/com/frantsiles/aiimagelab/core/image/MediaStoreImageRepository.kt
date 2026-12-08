@@ -40,13 +40,17 @@ internal class MediaStoreImageRepository @Inject constructor(
         }
     }
 
-    override suspend fun saveToGallery(bitmap: Bitmap, displayName: String): ImageResult<Uri> =
+    override suspend fun saveToGallery(
+        bitmap: Bitmap,
+        displayName: String,
+        format: ExportFormat,
+    ): ImageResult<Uri> =
         withContext(ioDispatcher) {
             runCatchingImage(ImageError::SaveFailed) {
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "$displayName.jpg")
-                    put(MediaStore.Images.Media.MIME_TYPE, MIME_JPEG)
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "$displayName.${format.extension}")
+                    put(MediaStore.Images.Media.MIME_TYPE, format.mimeType)
                     put(
                         MediaStore.Images.Media.RELATIVE_PATH,
                         "${Environment.DIRECTORY_PICTURES}/${config.albumName}",
@@ -58,8 +62,9 @@ internal class MediaStoreImageRepository @Inject constructor(
                 try {
                     resolver.openOutputStream(uri).use { out ->
                         checkNotNull(out) { "No se pudo abrir el archivo de salida" }
-                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, config.jpegQuality, out)) {
-                            "Falló la compresión JPEG"
+                        // PNG ignora la calidad: siempre es sin pérdida
+                        check(bitmap.compress(format.compressFormat, config.jpegQuality, out)) {
+                            "Falló la compresión ${format.name}"
                         }
                     }
                     // Publica el archivo en la galería una vez escrito por completo
@@ -85,7 +90,4 @@ internal class MediaStoreImageRepository @Inject constructor(
         ImageResult.Failure(toError(e))
     }
 
-    private companion object {
-        const val MIME_JPEG = "image/jpeg"
-    }
 }

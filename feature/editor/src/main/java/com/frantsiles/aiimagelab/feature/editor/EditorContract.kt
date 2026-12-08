@@ -3,6 +3,7 @@ package com.frantsiles.aiimagelab.feature.editor
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
+import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
 
@@ -18,6 +19,10 @@ data class EditorUiState(
     val cropRect: NormalizedRect = NormalizedRect.FULL,
     val isBusy: Boolean = false,
     val canUndo: Boolean = false,
+    /** La imagen tiene fondo transparente: se muestra sobre un damero y se exporta como PNG. */
+    val hasTransparency: Boolean = false,
+    /** Hay al menos una herramienta de quitar fondo registrada. */
+    val canRemoveBackground: Boolean = false,
     val message: EditorMessage? = null,
 ) {
     val hasImage: Boolean get() = image != null
@@ -29,6 +34,8 @@ sealed interface EditorMessage {
     data object LoadFailed : EditorMessage
     data object SaveFailed : EditorMessage
     data object OutOfMemory : EditorMessage
+    data class BackgroundRemoved(val durationMs: Long, val backend: InferenceBackend) : EditorMessage
+    data class AiFailed(val reason: String) : EditorMessage
 }
 
 sealed interface EditorIntent {
@@ -42,6 +49,7 @@ sealed interface EditorIntent {
     data object CancelMode : EditorIntent
     data object RotateRight : EditorIntent
     data object FlipHorizontal : EditorIntent
+    data object RemoveBackground : EditorIntent
     data object Undo : EditorIntent
     data object Save : EditorIntent
     data object MessageShown : EditorIntent

@@ -9,5 +9,11 @@ interface ImageRepository {
     suspend fun load(uri: Uri): ImageResult<Bitmap>
 
     /** Guarda en la galería (Pictures/[ImageConfig.albumName]) y devuelve el Uri creado. */
-    suspend fun saveToGallery(bitmap: Bitmap, displayName: String): ImageResult<Uri>
+    suspend fun saveToGallery(bitmap: Bitmap, displayName: String, format: ExportFormat): ImageResult<Uri>
+}
+
+/** JPEG para fotos; PNG cuando hay transparencia (JPEG no tiene canal alfa). */
+enum class ExportFormat(val extension: String, val mimeType: String, val compressFormat: Bitmap.CompressFormat) {
+    JPEG("jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
+    PNG("png", "image/png", Bitmap.CompressFormat.PNG),
 }

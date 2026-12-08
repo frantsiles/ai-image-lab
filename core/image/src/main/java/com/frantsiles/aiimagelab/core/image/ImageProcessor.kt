@@ -6,6 +6,9 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import javax.inject.Inject
 
 /**
@@ -35,6 +38,25 @@ class ImageProcessor @Inject constructor() {
 
     fun flipHorizontal(source: Bitmap): Bitmap =
         transform(source, Matrix().apply { postScale(-1f, 1f) })
+
+    /**
+     * Recorta [source] con una máscara de transparencia. [alphaPixels] son píxeles ARGB donde solo
+     * importa el alfa (ver [AlphaMatte]); la máscara se escala con filtrado bilineal al tamaño de la imagen.
+     */
+    fun applyAlphaMask(source: Bitmap, alphaPixels: IntArray, maskWidth: Int, maskHeight: Int): Bitmap {
+        require(alphaPixels.size == maskWidth * maskHeight) { "La máscara no coincide con sus dimensiones" }
+        val mask = Bitmap.createBitmap(alphaPixels, maskWidth, maskHeight, Bitmap.Config.ARGB_8888)
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        canvas.drawBitmap(source, 0f, 0f, null)
+        // DST_IN conserva la imagen solo donde la máscara es opaca
+        val maskPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawBitmap(mask, null, Rect(0, 0, source.width, source.height), maskPaint)
+        mask.recycle()
+        return output
+    }
 
     private fun transform(source: Bitmap, matrix: Matrix): Bitmap =
         Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)

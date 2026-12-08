@@ -2,11 +2,18 @@ package com.frantsiles.aiimagelab.feature.editor
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frantsiles.aiimagelab.core.ai.ImageTool
+import com.frantsiles.aiimagelab.core.ai.ToolError
+import com.frantsiles.aiimagelab.core.ai.ToolRegistry
+import com.frantsiles.aiimagelab.core.ai.ToolResult
+import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.DefaultDispatcher
+import com.frantsiles.aiimagelab.core.image.ExportFormat
 import com.frantsiles.aiimagelab.core.image.ImageError
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import com.frantsiles.aiimagelab.core.image.ImageRepository
@@ -24,20 +31,29 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
+/** Un estado de la imagen en el historial. */
+private data class Frame(val bitmap: Bitmap, val hasTransparency: Boolean)
+
 @HiltViewModel
 class EditorViewModel @Inject constructor(
     private val repository: ImageRepository,
     private val processor: ImageProcessor,
+    private val toolRegistry: ToolRegistry,
     private val config: EditorConfig,
     @param:DefaultDispatcher private val processingDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(EditorUiState())
+    /** Herramientas de quitar fondo en el orden de preferencia de backend. */
+    private val backgroundTools: List<ImageTool> = toolRegistry.tools
+        .filter { it.task == ToolTask.BACKGROUND_REMOVAL }
+        .sortedBy { config.backendPreference.indexOf(it.backend).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+
+    private val _uiState = MutableStateFlow(EditorUiState(canRemoveBackground = backgroundTools.isNotEmpty()))
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
-    /** Bitmap de trabajo. Vive aquí y no en el estado: la UI solo recibe un ImageBitmap. */
-    private var current: Bitmap? = null
-    private val history = ArrayDeque<Bitmap>()
+    /** Imagen de trabajo. Vive aquí y no en el estado: la UI solo recibe un ImageBitmap. */
+    private var current: Frame? = null
+    private val history = ArrayDeque<Frame>()
 
     fun onIntent(intent: EditorIntent) {
         when (intent) {
@@ -56,6 +72,7 @@ class EditorViewModel @Inject constructor(
             is EditorIntent.CancelMode -> resetMode()
             is EditorIntent.RotateRight -> edit { processor.rotate(it) }
             is EditorIntent.FlipHorizontal -> edit { processor.flipHorizontal(it) }
+            is EditorIntent.RemoveBackground -> removeBackground()
             is EditorIntent.Undo -> undo()
             is EditorIntent.Save -> save()
             is EditorIntent.MessageShown -> _uiState.update { it.copy(message = null) }
@@ -66,25 +83,64 @@ class EditorViewModel @Inject constructor(
         when (val result = repository.load(uri)) {
             is ImageResult.Success -> {
                 history.clear()
-                publish(result.value)
+                publish(Frame(result.value, hasTransparency = false))
             }
             is ImageResult.Failure -> showError(result.error, EditorMessage.LoadFailed)
         }
     }
 
-    /** Aplica una operación destructiva guardando el estado anterior para deshacer. */
+    /** Aplica una operación local (sin IA); conserva la transparencia que ya tuviera la imagen. */
     private fun edit(operation: (Bitmap) -> Bitmap) {
         val source = current ?: return
         runBusy {
             try {
-                val result = withContext(processingDispatcher) { operation(source) }
-                history.addLast(source)
-                while (history.size > config.maxUndoSteps) history.removeFirst()
-                publish(result)
+                val result = withContext(processingDispatcher) { operation(source.bitmap) }
+                commit(source, Frame(result, source.hasTransparency))
             } catch (e: OutOfMemoryError) {
                 _uiState.update { it.copy(message = EditorMessage.OutOfMemory) }
             }
         }
+    }
+
+    /**
+     * Prueba las herramientas en orden de preferencia y usa la primera cuyo backend esté
+     * disponible. Solo se mide [ImageTool.process]; la carga del modelo ocurre una vez.
+     */
+    private fun removeBackground() {
+        val source = current ?: return
+        runBusy {
+            var lastError: ToolError? = null
+            for (tool in backgroundTools) {
+                val prepared = tool.prepare()
+                if (prepared is ToolResult.Failure) {
+                    lastError = prepared.error
+                    if (prepared.error is ToolError.BackendUnavailable) continue else break
+                }
+                val start = SystemClock.elapsedRealtime()
+                when (val result = tool.process(source.bitmap)) {
+                    is ToolResult.Success -> {
+                        commit(source, Frame(result.value, hasTransparency = true))
+                        val elapsed = SystemClock.elapsedRealtime() - start
+                        _uiState.update { it.copy(message = EditorMessage.BackgroundRemoved(elapsed, tool.backend)) }
+                        return@runBusy
+                    }
+                    is ToolResult.Failure -> {
+                        lastError = result.error
+                        break
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(message = if (lastError is ToolError.OutOfMemory) EditorMessage.OutOfMemory
+                else EditorMessage.AiFailed(lastError?.describe() ?: "Sin herramientas disponibles"))
+            }
+        }
+    }
+
+    private fun commit(previous: Frame, next: Frame) {
+        history.addLast(previous)
+        while (history.size > config.maxUndoSteps) history.removeFirst()
+        publish(next)
     }
 
     private fun undo() {
@@ -93,21 +149,23 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun save() {
-        val bitmap = current ?: return
+        val frame = current ?: return
         runBusy {
             val name = config.exportNamePrefix + LocalDateTime.now().format(EXPORT_TIMESTAMP)
-            when (val result = repository.saveToGallery(bitmap, name)) {
+            val format = if (frame.hasTransparency) ExportFormat.PNG else ExportFormat.JPEG
+            when (val result = repository.saveToGallery(frame.bitmap, name, format)) {
                 is ImageResult.Success -> _uiState.update { it.copy(message = EditorMessage.Saved) }
                 is ImageResult.Failure -> showError(result.error, EditorMessage.SaveFailed)
             }
         }
     }
 
-    private fun publish(bitmap: Bitmap) {
-        current = bitmap
+    private fun publish(frame: Frame) {
+        current = frame
         _uiState.update {
             it.copy(
-                image = bitmap.asImageBitmap(),
+                image = frame.bitmap.asImageBitmap(),
+                hasTransparency = frame.hasTransparency,
                 canUndo = history.isNotEmpty(),
                 mode = EditorMode.Idle,
                 adjustments = Adjustments(),
@@ -135,6 +193,13 @@ class EditorViewModel @Inject constructor(
                 _uiState.update { it.copy(isBusy = false) }
             }
         }
+    }
+
+    private fun ToolError.describe(): String = when (this) {
+        is ToolError.ModelNotFound -> "Modelo no encontrado: $modelName"
+        is ToolError.BackendUnavailable -> "$backend no disponible: $reason"
+        is ToolError.OutOfMemory -> "Sin memoria suficiente"
+        is ToolError.Failed -> cause.message ?: cause.javaClass.simpleName
     }
 
     private companion object {

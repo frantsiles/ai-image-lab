@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -48,6 +49,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -88,7 +94,7 @@ internal fun EditorScreen(
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    val messageText = state.message?.let { stringResource(it.textRes()) }
+    val messageText = state.message?.let { messageText(it) }
     LaunchedEffect(state.message) {
         if (messageText != null) {
             snackbarHostState.showSnackbar(messageText)
@@ -128,6 +134,7 @@ internal fun EditorScreen(
                         image = image,
                         adjustments = state.adjustments,
                         cropRect = state.cropRect.takeIf { state.mode == EditorMode.Crop },
+                        showCheckerboard = state.hasTransparency,
                         onCropChange = { onIntent(EditorIntent.ChangeCrop(it)) },
                     )
                 }
@@ -160,6 +167,7 @@ private fun EditableImage(
     image: ImageBitmap,
     adjustments: Adjustments,
     cropRect: NormalizedRect?,
+    showCheckerboard: Boolean,
     onCropChange: (NormalizedRect) -> Unit,
 ) {
     // La vista previa usa la misma matriz que el render final, aplicada en GPU por Compose
@@ -175,7 +183,8 @@ private fun EditableImage(
         val displaySize = with(LocalDensity.current) {
             DpSize((image.width * scale).toDp(), (image.height * scale).toDp())
         }
-        Box(Modifier.size(displaySize)) {
+        val checkerboard = if (showCheckerboard) Modifier.checkerboard() else Modifier
+        Box(Modifier.size(displaySize).then(checkerboard)) {
             Image(
                 bitmap = image,
                 contentDescription = stringResource(R.string.editor_image_description),
@@ -206,6 +215,11 @@ private fun EditorBottomBar(state: EditorUiState, onIntent: (EditorIntent) -> Un
             }
             ToolItem(Icons.Default.Flip, R.string.editor_tool_flip, enabled) {
                 onIntent(EditorIntent.FlipHorizontal)
+            }
+            if (state.canRemoveBackground) {
+                ToolItem(Icons.Default.AutoFixHigh, R.string.editor_tool_remove_bg, enabled) {
+                    onIntent(EditorIntent.RemoveBackground)
+                }
             }
         }
         EditorMode.Adjust -> AdjustPanel(state, onIntent)
@@ -292,9 +306,38 @@ private fun ConfirmBar(busy: Boolean, onCancel: () -> Unit, onApply: () -> Unit)
     }
 }
 
-private fun EditorMessage.textRes(): Int = when (this) {
-    EditorMessage.Saved -> R.string.editor_msg_saved
-    EditorMessage.LoadFailed -> R.string.editor_msg_load_failed
-    EditorMessage.SaveFailed -> R.string.editor_msg_save_failed
-    EditorMessage.OutOfMemory -> R.string.editor_msg_oom
+@Composable
+private fun messageText(message: EditorMessage): String = when (message) {
+    EditorMessage.Saved -> stringResource(R.string.editor_msg_saved)
+    EditorMessage.LoadFailed -> stringResource(R.string.editor_msg_load_failed)
+    EditorMessage.SaveFailed -> stringResource(R.string.editor_msg_save_failed)
+    EditorMessage.OutOfMemory -> stringResource(R.string.editor_msg_oom)
+    is EditorMessage.BackgroundRemoved ->
+        stringResource(R.string.editor_msg_bg_removed, message.durationMs, message.backend.name)
+    is EditorMessage.AiFailed -> stringResource(R.string.editor_msg_ai_failed, message.reason)
+}
+
+private val CheckerCell: Dp = 12.dp
+private val CheckerLight = Color(0xFFE6E6E6)
+private val CheckerDark = Color(0xFFBDBDBD)
+
+/** Damero detrás de la imagen para que se note qué partes son transparentes. */
+private fun Modifier.checkerboard(): Modifier = drawBehind {
+    val cell = CheckerCell.toPx()
+    drawRect(CheckerLight)
+    var y = 0f
+    var row = 0
+    while (y < size.height) {
+        var x = if (row % 2 == 0) 0f else cell
+        while (x < size.width) {
+            drawRect(
+                CheckerDark,
+                Offset(x, y),
+                Size(minOf(cell, size.width - x), minOf(cell, size.height - y)),
+            )
+            x += cell * 2
+        }
+        y += cell
+        row++
+    }
 }

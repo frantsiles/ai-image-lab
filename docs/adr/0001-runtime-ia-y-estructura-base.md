@@ -37,6 +37,7 @@ no ofrece un SDK público. El Honor 90 tiene NPU Hexagon, pero apostar a él dej
 :core:ai                contrato ImageTool, registro de herramientas, info del equipo, medición
 :feature:editor         pantalla del editor
 :feature:lab            pantalla del laboratorio y herramienta de referencia (CPU)
+:ai:<runtime>           herramientas de IA de cada runtime (p. ej. :ai:mediapipe, ver ADR 0002)
 ```
 
 ## Consecuencias

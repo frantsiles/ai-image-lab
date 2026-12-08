@@ -5,6 +5,7 @@ import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolResult
+import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import javax.inject.Inject
@@ -20,6 +21,7 @@ internal class BaselineColorTool @Inject constructor(
     override val displayName = "Referencia: matriz de color"
     override val description = "Sin IA. Ajuste de color con Skia en CPU, para tener una línea base."
     override val backend = InferenceBackend.CPU
+    override val task = ToolTask.REFERENCE
     override val runtime = "Android Canvas (Skia)"
 
     override suspend fun prepare(): ToolResult<Unit> = ToolResult.Success(Unit)

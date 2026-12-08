@@ -21,8 +21,9 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `core/ai` | Contrato `ImageTool`, registro de herramientas, info del equipo y medición de tiempos |
 | `feature/editor` | Pantalla del editor |
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
+| `ai/mediapipe` | Herramientas con MediaPipe: quitar fondo (CPU y GPU) |
 
-La decisión de arquitectura está en [docs/adr/0001](docs/adr/0001-runtime-ia-y-estructura-base.md).
+Las decisiones de arquitectura están en [docs/adr/](docs/adr/).
 
 ## Compilar e instalar
 
