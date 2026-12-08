@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema de ventana; los colores reales los define Compose (AIImageLabTheme) -->
+    <style name="Theme.AIImageLab" parent="android:Theme.Material.NoActionBar" />
+    <color name="ic_launcher_background">#FF1E1B3A</color>
+</resources>

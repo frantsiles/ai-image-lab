@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_title">Laboratorio</string>
+    <string name="lab_back">Volver</string>
+    <string name="lab_device">Equipo</string>
+    <string name="lab_tools">Herramientas</string>
+    <string name="lab_no_tools">Todavía no hay herramientas registradas.</string>
+    <string name="lab_run">Medir</string>
+    <string name="lab_running">Midiendo…</string>
+    <string name="lab_config">%1$d corridas + %2$d de calentamiento, imagen de %3$d×%3$d px</string>
+    <string name="lab_stats">Promedio %1$.1f ms · mediana %2$.1f ms · mín %3$.1f · máx %4$.1f</string>
+    <string name="lab_preview_description">Resultado de la última corrida</string>
+    <string name="lab_device_soc">SoC</string>
+    <string name="lab_device_android">Android</string>
+    <string name="lab_device_cpu">Núcleos de CPU</string>
+    <string name="lab_device_ram">RAM total / libre</string>
+    <string name="lab_device_heap">Límite de heap (largeHeap)</string>
+    <string name="lab_device_gles">OpenGL ES</string>
+</resources>

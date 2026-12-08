@@ -1,0 +1,23 @@
+package com.frantsiles.aiimagelab.core.ai.di
+
+import com.frantsiles.aiimagelab.core.ai.ImageTool
+import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkRunner
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.Multibinds
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AiModule {
+
+    /** Declara el conjunto para que exista aunque ningún módulo registre herramientas todavía. */
+    @Multibinds
+    abstract fun imageTools(): Set<ImageTool>
+
+    companion object {
+        @Provides
+        fun provideBenchmarkRunner(): BenchmarkRunner = BenchmarkRunner()
+    }
+}

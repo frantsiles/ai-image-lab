@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_title">Editor</string>
+    <string name="editor_open">Abrir imagen</string>
+    <string name="editor_undo">Deshacer</string>
+    <string name="editor_save">Guardar en la galería</string>
+    <string name="editor_lab">Laboratorio</string>
+    <string name="editor_empty">Abre una imagen para empezar a editar</string>
+    <string name="editor_tool_adjust">Ajustes</string>
+    <string name="editor_tool_crop">Recortar</string>
+    <string name="editor_tool_rotate">Rotar</string>
+    <string name="editor_tool_flip">Voltear</string>
+    <string name="editor_apply">Aplicar</string>
+    <string name="editor_cancel">Cancelar</string>
+    <string name="editor_reset">Restablecer</string>
+    <string name="editor_brightness">Brillo</string>
+    <string name="editor_contrast">Contraste</string>
+    <string name="editor_saturation">Saturación</string>
+    <string name="editor_msg_saved">Imagen guardada en la galería</string>
+    <string name="editor_msg_load_failed">No se pudo abrir la imagen</string>
+    <string name="editor_msg_save_failed">No se pudo guardar la imagen</string>
+    <string name="editor_msg_oom">La imagen es demasiado grande para la memoria disponible</string>
+    <string name="editor_image_description">Imagen en edición</string>
+</resources>

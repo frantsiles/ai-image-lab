@@ -1,0 +1,36 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.kotlin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Modelos de IA (pesados: no se versionan)
+models/*
+!models/README.md
+*.tflite
+*.onnx
+*.gguf
+*.safetensors
+*.ckpt
+*.bin
+*.pte
+
+# Claude Code local
+.claude/settings.local.json

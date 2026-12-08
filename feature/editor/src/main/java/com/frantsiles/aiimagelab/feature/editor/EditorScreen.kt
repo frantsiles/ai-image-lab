@@ -1,0 +1,300 @@
+package com.frantsiles.aiimagelab.feature.editor
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frantsiles.aiimagelab.core.image.Adjustments
+import com.frantsiles.aiimagelab.core.image.ColorMatrixFactory
+import com.frantsiles.aiimagelab.core.image.NormalizedRect
+import kotlin.math.min
+
+/** Punto de entrada del feature: conecta el ViewModel con la UI sin estado. */
+@Composable
+fun EditorRoute(
+    onOpenLab: () -> Unit,
+    viewModel: EditorViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    EditorScreen(state = state, onIntent = viewModel::onIntent, onOpenLab = onOpenLab)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditorScreen(
+    state: EditorUiState,
+    onIntent: (EditorIntent) -> Unit,
+    onOpenLab: () -> Unit,
+) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { onIntent(EditorIntent.OpenImage(it)) }
+    }
+    val openPicker = {
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val messageText = state.message?.let { stringResource(it.textRes()) }
+    LaunchedEffect(state.message) {
+        if (messageText != null) {
+            snackbarHostState.showSnackbar(messageText)
+            onIntent(EditorIntent.MessageShown)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.editor_title)) },
+                actions = {
+                    ToolbarIcon(Icons.Default.AddPhotoAlternate, R.string.editor_open, !state.isBusy, openPicker)
+                    ToolbarIcon(Icons.AutoMirrored.Filled.Undo, R.string.editor_undo, state.canUndo && !state.isBusy) {
+                        onIntent(EditorIntent.Undo)
+                    }
+                    ToolbarIcon(Icons.Default.Save, R.string.editor_save, state.hasImage && !state.isBusy) {
+                        onIntent(EditorIntent.Save)
+                    }
+                    ToolbarIcon(Icons.Default.Science, R.string.editor_lab, true, onOpenLab)
+                },
+            )
+        },
+        bottomBar = {
+            if (state.hasImage) EditorBottomBar(state, onIntent)
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                val image = state.image
+                if (image == null) {
+                    EmptyState(onOpen = openPicker)
+                } else {
+                    EditableImage(
+                        image = image,
+                        adjustments = state.adjustments,
+                        cropRect = state.cropRect.takeIf { state.mode == EditorMode.Crop },
+                        onCropChange = { onIntent(EditorIntent.ChangeCrop(it)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarIcon(icon: ImageVector, labelRes: Int, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = stringResource(labelRes))
+    }
+}
+
+@Composable
+private fun EmptyState(onOpen: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(R.string.editor_empty), style = MaterialTheme.typography.bodyLarge)
+        Button(onClick = onOpen) { Text(stringResource(R.string.editor_open)) }
+    }
+}
+
+/**
+ * Dibuja la imagen ajustada al espacio disponible. El contenedor mide exactamente lo mismo
+ * que la imagen para que el overlay de recorte trabaje en sus mismas coordenadas.
+ */
+@Composable
+private fun EditableImage(
+    image: ImageBitmap,
+    adjustments: Adjustments,
+    cropRect: NormalizedRect?,
+    onCropChange: (NormalizedRect) -> Unit,
+) {
+    // La vista previa usa la misma matriz que el render final, aplicada en GPU por Compose
+    val colorFilter = remember(adjustments) {
+        if (adjustments.isNeutral) null
+        else ColorFilter.colorMatrix(ColorMatrix(ColorMatrixFactory.create(adjustments)))
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val scale = min(
+            constraints.maxWidth.toFloat() / image.width,
+            constraints.maxHeight.toFloat() / image.height,
+        )
+        val displaySize = with(LocalDensity.current) {
+            DpSize((image.width * scale).toDp(), (image.height * scale).toDp())
+        }
+        Box(Modifier.size(displaySize)) {
+            Image(
+                bitmap = image,
+                contentDescription = stringResource(R.string.editor_image_description),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds,
+                colorFilter = colorFilter,
+            )
+            if (cropRect != null) {
+                CropOverlay(rect = cropRect, onRectChange = onCropChange, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorBottomBar(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
+    when (state.mode) {
+        EditorMode.Idle -> BottomAppBar {
+            val enabled = !state.isBusy
+            ToolItem(Icons.Default.Tune, R.string.editor_tool_adjust, enabled) {
+                onIntent(EditorIntent.SetMode(EditorMode.Adjust))
+            }
+            ToolItem(Icons.Default.Crop, R.string.editor_tool_crop, enabled) {
+                onIntent(EditorIntent.SetMode(EditorMode.Crop))
+            }
+            ToolItem(Icons.AutoMirrored.Filled.RotateRight, R.string.editor_tool_rotate, enabled) {
+                onIntent(EditorIntent.RotateRight)
+            }
+            ToolItem(Icons.Default.Flip, R.string.editor_tool_flip, enabled) {
+                onIntent(EditorIntent.FlipHorizontal)
+            }
+        }
+        EditorMode.Adjust -> AdjustPanel(state, onIntent)
+        EditorMode.Crop -> ConfirmBar(
+            busy = state.isBusy,
+            onCancel = { onIntent(EditorIntent.CancelMode) },
+            onApply = { onIntent(EditorIntent.ApplyCrop) },
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ToolItem(
+    icon: ImageVector,
+    labelRes: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    NavigationBarItem(
+        selected = false,
+        onClick = onClick,
+        enabled = enabled,
+        icon = { Icon(icon, contentDescription = null) },
+        label = { Text(stringResource(labelRes)) },
+    )
+}
+
+@Composable
+private fun AdjustPanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
+    val adj = state.adjustments
+    val change = { new: Adjustments -> onIntent(EditorIntent.ChangeAdjustments(new)) }
+    Surface(tonalElevation = 3.dp) {
+        // Con edge-to-edge el panel llega hasta abajo: se aparta de la barra de navegación
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            LabeledSlider(R.string.editor_brightness, adj.brightness, Adjustments.BRIGHTNESS_RANGE) {
+                change(adj.copy(brightness = it))
+            }
+            LabeledSlider(R.string.editor_contrast, adj.contrast, Adjustments.CONTRAST_RANGE) {
+                change(adj.copy(contrast = it))
+            }
+            LabeledSlider(R.string.editor_saturation, adj.saturation, Adjustments.SATURATION_RANGE) {
+                change(adj.copy(saturation = it))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { change(Adjustments()) }, enabled = !adj.isNeutral) {
+                    Text(stringResource(R.string.editor_reset))
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onIntent(EditorIntent.CancelMode) }) {
+                    Text(stringResource(R.string.editor_cancel))
+                }
+                FilledTonalButton(
+                    onClick = { onIntent(EditorIntent.ApplyAdjustments) },
+                    enabled = !adj.isNeutral && !state.isBusy,
+                ) { Text(stringResource(R.string.editor_apply)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledSlider(
+    labelRes: Int,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    Column {
+        Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium)
+        Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun ConfirmBar(busy: Boolean, onCancel: () -> Unit, onApply: () -> Unit) {
+    BottomAppBar {
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.editor_cancel)) }
+        Button(onClick = onApply, enabled = !busy, modifier = Modifier.padding(end = 8.dp)) {
+            Text(stringResource(R.string.editor_apply))
+        }
+    }
+}
+
+private fun EditorMessage.textRes(): Int = when (this) {
+    EditorMessage.Saved -> R.string.editor_msg_saved
+    EditorMessage.LoadFailed -> R.string.editor_msg_load_failed
+    EditorMessage.SaveFailed -> R.string.editor_msg_save_failed
+    EditorMessage.OutOfMemory -> R.string.editor_msg_oom
+}
