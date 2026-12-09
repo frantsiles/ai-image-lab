@@ -19,42 +19,44 @@ import java.util.concurrent.Executors
  * Texto a imagen con SDXS-512 en un paso sobre MNN: CLIP → UNet (t = 999) → TAESD.
  *
  * Cada modelo se carga, se usa y se libera en su etapa: así el pico de memoria es el de la UNet sola
- * (~2,9 GB en CPU) y no queda nada ocupado entre generaciones. Cargar cuesta ~3,5 s por imagen.
+ * (~2,9 GB en CPU con fp16, ~1,2 GB con int8) y no queda nada ocupado entre generaciones.
  * Todo corre en un hilo propio, porque el runtime de MNN no es seguro entre hilos.
  */
 internal class SdxsGenerator(
     private val context: Context,
     private val config: SdxsConfig,
+    private val weights: SdxsVariant,
     override val backend: InferenceBackend,
 ) : ImageGenerator {
 
-    override val id = "text-to-image.sdxs.mnn.${backend.name.lowercase()}"
+    override val id = "text-to-image.sdxs-${weights.name}.mnn.${backend.name.lowercase()}"
     override val displayName = "SDXS-512 DreamShaper"
     override val modelName = "SDXS-512"
+    override val variant = weights.name
     override val runtime = "MNN ${BuildConfig.MNN_VERSION}"
     override val sizes = config.sizes
 
-    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "sdxs-${backend.name.lowercase()}") }
+    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "sdxs-${weights.name}-${backend.name.lowercase()}") }
         .asCoroutineDispatcher()
 
     private var session: MnnSession? = null
     private var tokenizer: ClipTokenizer? = null
     private val alphaBar by lazy { OneStepDiffusion.alphaBar(config.timestep, config.schedule) }
 
-    private val modelDir: File? get() = context.getExternalFilesDir(null)?.let { File(it, config.modelDir) }
+    private val modelDir: File? get() = context.getExternalFilesDir(null)?.let { File(it, weights.modelDir) }
 
     override suspend fun prepare(): ToolResult<Unit> = withContext(dispatcher) {
         if (session != null) return@withContext ToolResult.Success(Unit)
         val dir = modelDir
         if (dir == null || config.requiredFiles.any { !File(dir, it).isFile }) {
-            return@withContext ToolResult.Failure(ToolError.ModelNotFound("$modelName (${dir?.path ?: config.modelDir})"))
+            return@withContext ToolResult.Failure(ToolError.ModelNotFound("$modelName $variant (${dir?.path ?: weights.modelDir})"))
         }
         MnnNative.loadError?.let {
             return@withContext ToolResult.Failure(ToolError.BackendUnavailable(backend, "MNN no está disponible: ${it.message}"))
         }
         try {
             tokenizer = ClipTokenizer(File(dir, config.mergesFile).readLines())
-            val cache = File(context.cacheDir, config.openClCacheFile).also { it.parentFile?.mkdirs() }
+            val cache = File(context.cacheDir, config.openClCacheFile(weights)).also { it.parentFile?.mkdirs() }
             session = MnnSession(backend, config.runtime, cache.path)
             ToolResult.Success(Unit)
         } catch (e: IllegalStateException) {

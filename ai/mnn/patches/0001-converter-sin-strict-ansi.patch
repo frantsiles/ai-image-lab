@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 727efb9..84684a9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -389,7 +389,7 @@ if (NOT MSVC)
+ endif()
+ 
+ if(CMAKE_SYSTEM_NAME MATCHES "^Linux")
+-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D__STRICT_ANSI__")
++    # quitado para compilar con GCC 16 (choca con __int128 en libstdc++)
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^armv7")
+         add_definitions(-mfpu=neon)    #please define in project/cross-compile/arm.toolchain.cmake
+     endif()

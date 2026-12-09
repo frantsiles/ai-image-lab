@@ -21,13 +21,14 @@ internal object MnnModule {
     @Singleton
     fun provideSdxsConfig(): SdxsConfig = SdxsConfig()
 
-    /** El mismo modelo en CPU y en GPU (OpenCL), para compararlos. */
+    /** Cada versión de los pesos en CPU y en GPU (OpenCL), para compararlas. */
     @Provides
     @Singleton
     @ElementsIntoSet
     fun provideGenerators(@ApplicationContext context: Context, config: SdxsConfig): Set<ImageGenerator> =
-        setOf(
-            SdxsGenerator(context, config, InferenceBackend.CPU),
-            SdxsGenerator(context, config, InferenceBackend.GPU),
-        )
+        config.variants.flatMapTo(LinkedHashSet()) { variant ->
+            BACKENDS.map { backend -> SdxsGenerator(context, config, variant, backend) }
+        }
+
+    private val BACKENDS = listOf(InferenceBackend.CPU, InferenceBackend.GPU)
 }

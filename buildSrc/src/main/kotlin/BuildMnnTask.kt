@@ -56,19 +56,14 @@ abstract class BuildMnnTask @Inject constructor(private val exec: ExecOperations
     @TaskAction
     fun build() {
         val work = workDir.get().asFile
-        val source = File(work, "src-${tag.get()}")
-        if (!File(source, ".git").exists()) {
-            source.deleteRecursively()
-            run(work, "git", "clone", "--quiet", "--depth", "1", "--branch", tag.get(), repository.get(), source.path)
-        }
-        val head = capture(source, "git", "rev-parse", "HEAD")
-        check(head == commit.get()) { "MNN ${tag.get()} apunta a $head y se esperaba ${commit.get()}" }
+        val mnn = MnnSource(exec, repository.get(), tag.get(), commit.get())
+        val source = mnn.checkout(File(work, "src-${tag.get()}"))
 
         val buildDir = File(work, "build-${tag.get()}-${abi.get()}")
         buildDir.mkdirs()
         val cmakeBin = cmakeBinDir.get().asFile
         val cmake = File(cmakeBin, "cmake").path
-        run(
+        mnn.run(
             buildDir, cmake, source.path, "-G", "Ninja",
             "-DCMAKE_MAKE_PROGRAM=${File(cmakeBin, "ninja").path}",
             "-DCMAKE_TOOLCHAIN_FILE=${ndkDir.get().asFile}/build/cmake/android.toolchain.cmake",
@@ -78,7 +73,7 @@ abstract class BuildMnnTask @Inject constructor(private val exec: ExecOperations
             "-DANDROID_STL=c++_shared",
             *cmakeOptions.get().toTypedArray(),
         )
-        run(buildDir, cmake, "--build", ".", "--target", "MNN", "--parallel")
+        mnn.run(buildDir, cmake, "--build", ".", "--target", "MNN", "--parallel")
 
         val libOut = libDir.get().asFile
         libOut.deleteRecursively()
@@ -86,22 +81,5 @@ abstract class BuildMnnTask @Inject constructor(private val exec: ExecOperations
         val includeOut = includeDir.get().asFile
         includeOut.deleteRecursively()
         File(source, "include").copyRecursively(includeOut, overwrite = true)
-    }
-
-    private fun run(dir: File, vararg command: String) {
-        exec.exec {
-            workingDir = dir.also { it.mkdirs() }
-            commandLine(*command)
-        }
-    }
-
-    private fun capture(dir: File, vararg command: String): String {
-        val output = java.io.ByteArrayOutputStream()
-        exec.exec {
-            workingDir = dir
-            commandLine(*command)
-            standardOutput = output
-        }
-        return output.toString().trim()
     }
 }

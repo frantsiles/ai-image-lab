@@ -104,6 +104,45 @@ tasks.register<PushModelTask>("pushSdxs") {
     adb = androidComponents.sdkComponents.adb
 }
 
+// Variante con pesos int8: no está publicada, así que se genera con MNNConvert compilado aquí (con dos
+// parches: ver patches/). La mitad de memoria y más del doble de rápida en CPU. Ver ADR 0010
+val buildMnnConverter = tasks.register<BuildMnnConverterTask>("buildMnnConverter") {
+    repository = buildMnn.flatMap { it.repository }
+    tag = buildMnn.flatMap { it.tag }
+    commit = buildMnn.flatMap { it.commit }
+    patches.from(fileTree("patches") { include("*.patch") })
+    cmakeOptions = listOf(
+        "-DMNN_BUILD_CONVERTER=ON",
+        "-DMNN_BUILD_SHARED_LIBS=ON",
+        "-DMNN_SEP_BUILD=OFF",
+        "-DMNN_LOW_MEMORY=ON",
+    )
+    cmakeBinDir = buildMnn.flatMap { it.cmakeBinDir }
+    workDir = mnnWork
+    outputDir = mnnWork.dir("converter-$mnnVersion")
+}
+
+val sdxsInt8Dir = rootProject.layout.projectDirectory.dir("models/sdxs-512-dreamshaper-int8")
+val quantizeSdxs = tasks.register<QuantizeModelTask>("quantizeSdxs") {
+    dependsOn(downloadSdxs)
+    converterDir = buildMnnConverter.flatMap { it.outputDir }
+    sourceDir = sdxsDir
+    quantize = listOf("sdxs-ds-text_encoder.mnn", "sdxs-ds-unet.mnn")
+    // El decodificador TAESD pesa 2,4 MB: no vale la pena cuantizarlo
+    copy = listOf("sdxs-ds-vae_decoder.mnn", "sdxs-ds-merges.txt", "LICENSE")
+    weightQuantBits = 8
+    bizCode = "ai-image-lab"
+    outputDir = sdxsInt8Dir
+}
+
+tasks.register<PushModelTask>("pushSdxsInt8") {
+    dependsOn(quantizeSdxs)
+    files.from(quantizeSdxs.map { task -> task.quantize.get().plus(task.copy.get()).filter { it.startsWith("sdxs-") }.map { task.outputDir.file(it) } })
+    applicationId = "com.frantsiles.aiimagelab"
+    deviceDir = "models/sdxs-512-dreamshaper-int8"
+    adb = androidComponents.sdkComponents.adb
+}
+
 dependencies {
     implementation(project(":core:ai"))
     implementation(libs.kotlinx.coroutines.android)

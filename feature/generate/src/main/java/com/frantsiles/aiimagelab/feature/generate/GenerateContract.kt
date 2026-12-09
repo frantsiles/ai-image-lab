@@ -13,6 +13,9 @@ data class GenerateUiState(
     val randomSeed: Boolean = true,
     val sizes: List<Int> = emptyList(),
     val size: Int = 0,
+    /** Versiones de los pesos del modelo, p. ej. int8 y fp16. */
+    val variants: List<String> = emptyList(),
+    val variant: String? = null,
     val backends: List<InferenceBackend> = emptyList(),
     val backend: InferenceBackend? = null,
     val modelName: String? = null,
@@ -26,7 +29,7 @@ data class GenerateUiState(
     val message: GenerateMessage? = null,
 ) {
     val isGenerating: Boolean get() = stage != null
-    val canGenerate: Boolean get() = !isGenerating && prompt.isNotBlank() && backend != null
+    val canGenerate: Boolean get() = !isGenerating && prompt.isNotBlank() && variant != null && backend != null
     val isBusy: Boolean get() = isGenerating
 }
 
@@ -37,6 +40,7 @@ data class GeneratedUi(
     val prompt: String,
     val seed: Long,
     val size: Int,
+    val variant: String,
     val backend: InferenceBackend,
     val totalMs: Long,
     val stageMs: Map<GenerationStage, Long>,
@@ -54,6 +58,7 @@ sealed interface GenerateIntent {
     data class SetRandomSeed(val enabled: Boolean) : GenerateIntent
     data object RollSeed : GenerateIntent
     data class SelectSize(val size: Int) : GenerateIntent
+    data class SelectVariant(val variant: String) : GenerateIntent
     data class SelectBackend(val backend: InferenceBackend) : GenerateIntent
     data object Generate : GenerateIntent
     /** Misma descripción con otra semilla. */

@@ -24,9 +24,9 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
 | `ai/mediapipe` | Herramientas con MediaPipe: quitar fondo y ajustar la marca al objeto (CPU y GPU) |
 | `ai/litert` | Herramientas con LiteRT: mejorar resolución ×4 y borrar objetos con MI-GAN o big-LaMa (CPU y GPU) |
-| `ai/mnn` | Generar imágenes a partir de texto con SDXS-512 sobre MNN (CPU y GPU); compila MNN desde el código |
+| `ai/mnn` | Generar imágenes a partir de texto con SDXS-512 sobre MNN (pesos int8 o fp16, CPU y GPU); compila MNN y su conversor desde el código |
 | `ai/orchestration` | Orquestador de borrado: máscara inteligente, varios candidatos, puntuación automática y registro de elecciones |
-| `buildSrc` | Tarea de Gradle que descarga los modelos |
+| `buildSrc` | Tareas de Gradle: descargar, cuantizar y copiar modelos; compilar MNN |
 
 Las decisiones de arquitectura están en [docs/adr/](docs/adr/).
 
@@ -41,17 +41,23 @@ Si hay varios equipos conectados, agrega `-s <serial>` a `adb` (lista con `adb d
 
 ## Generar imágenes
 
-1. Copia el modelo al teléfono (880 MB; solo la primera vez):
+1. Copia el modelo al teléfono (solo la primera vez). La versión int8 (480 MB) es la que usa la app al
+   empezar; Gradle la genera a partir de la fp16 con el conversor de MNN, que compila la primera vez:
 
    ```bash
-   ANDROID_SERIAL=<serial> ./gradlew :ai:mnn:pushSdxs
+   ANDROID_SERIAL=<serial> ./gradlew :ai:mnn:pushSdxsInt8
    ```
 
-2. En el editor, toca **Generar imagen** (o el pincel de la barra), escribe la descripción en inglés y
-   genera. Muestra el tiempo de cada etapa; **Editar** abre la imagen en el editor.
+   Para comparar con la original (880 MB): `ANDROID_SERIAL=<serial> ./gradlew :ai:mnn:pushSdxs`.
 
-En el Note 20 tarda unos 14 s en CPU y 65 s en GPU (512×512). La primera compilación de MNN tarda
-unos 4 minutos. Detalle en la [ADR 0009](docs/adr/0009-generacion-de-imagenes-con-sdxs-sobre-mnn.md).
+2. En el editor, toca **Generar imagen** (o el pincel de la barra), escribe la descripción en inglés y
+   genera. Puedes elegir los pesos (int8 o fp16) y el backend. Muestra el tiempo de cada etapa;
+   **Editar** abre la imagen en el editor.
+
+Con int8 en CPU tarda unos 5,5 s en el Note 20 y 7 s en el Honor 90 (512×512); con fp16, el doble.
+El conversor se compila con el compilador de la computadora (Linux). Detalle en las ADR
+[0009](docs/adr/0009-generacion-de-imagenes-con-sdxs-sobre-mnn.md) y
+[0010](docs/adr/0010-pesos-int8-para-sdxs.md).
 
 ## Abrir fotos rápido
 

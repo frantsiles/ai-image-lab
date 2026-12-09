@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.frantsiles.aiimagelab.core.ai.GeneratedImage
 import com.frantsiles.aiimagelab.core.ai.GenerationRequest
 import com.frantsiles.aiimagelab.core.ai.ImageGenerator
-import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.describe
@@ -33,16 +32,16 @@ class GenerateViewModel @Inject constructor(
     private val config: GenerateConfig,
 ) : ViewModel() {
 
-    /** Un generador por backend, en el orden de preferencia de la configuración. */
-    private val byBackend: Map<InferenceBackend, ImageGenerator> = generators
-        .sortedBy { config.backendPreference.indexOf(it.backend).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
-        .associateBy { it.backend }
+    private val catalog = GeneratorCatalog(generators, config)
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<GenerateUiState> = _uiState.asStateFlow()
 
     /** Última imagen generada a resolución completa (la UI solo recibe un ImageBitmap). */
     private var last: GeneratedImage? = null
+
+    /** Generador usado la última vez; se libera al pasar a otro para no tener dos runtimes abiertos. */
+    private var active: ImageGenerator? = null
 
     fun onIntent(intent: GenerateIntent) {
         when (intent) {
@@ -51,7 +50,8 @@ class GenerateViewModel @Inject constructor(
             is GenerateIntent.SetRandomSeed -> _uiState.update { it.copy(randomSeed = intent.enabled) }
             is GenerateIntent.RollSeed -> _uiState.update { it.copy(seed = newSeed()) }
             is GenerateIntent.SelectSize -> _uiState.update { it.copy(size = intent.size) }
-            is GenerateIntent.SelectBackend -> _uiState.update { it.copy(backend = intent.backend) }
+            is GenerateIntent.SelectVariant -> selectVariant(intent.variant)
+            is GenerateIntent.SelectBackend -> _uiState.update { it.copy(backend = intent.backend, modelMissing = false) }
             is GenerateIntent.Generate -> generate(rollSeed = _uiState.value.randomSeed)
             is GenerateIntent.Variation -> generate(rollSeed = true)
             is GenerateIntent.Save -> save()
@@ -62,26 +62,39 @@ class GenerateViewModel @Inject constructor(
     }
 
     private fun initialState(): GenerateUiState {
-        val first = byBackend.values.firstOrNull()
+        val first = catalog.default
         val sizes = first?.sizes.orEmpty()
         return GenerateUiState(
             seed = newSeed(),
             sizes = sizes,
             size = (if (config.preferLargestSize) sizes.lastOrNull() else sizes.firstOrNull()) ?: 0,
-            backends = byBackend.keys.toList(),
+            variants = catalog.variants,
+            variant = first?.variant,
+            backends = catalog.backends(first?.variant),
             backend = first?.backend,
             modelName = first?.modelName,
+        )
+    }
+
+    private fun selectVariant(variant: String) = _uiState.update {
+        it.copy(
+            variant = variant,
+            backends = catalog.backends(variant),
+            backend = catalog.backendFor(variant, it.backend),
+            modelMissing = false,
         )
     }
 
     private fun generate(rollSeed: Boolean) {
         val state = _uiState.value
         if (state.isGenerating || state.prompt.isBlank()) return
-        val generator = state.backend?.let(byBackend::get) ?: return
+        val generator = catalog.find(state.variant, state.backend) ?: return
         val seed = if (rollSeed) newSeed() else state.seed
         _uiState.update { it.copy(seed = seed, stage = it.stage ?: FIRST_STAGE, modelMissing = false) }
         viewModelScope.launch {
             try {
+                active?.takeIf { it !== generator }?.release()
+                active = generator
                 val prepared = generator.prepare()
                 if (prepared is ToolResult.Failure) {
                     onFailure(prepared.error)
@@ -90,7 +103,7 @@ class GenerateViewModel @Inject constructor(
                 val request = GenerationRequest(state.prompt.trim(), seed, state.size)
                 val result = generator.generate(request) { stage -> _uiState.update { it.copy(stage = stage) } }
                 when (result) {
-                    is ToolResult.Success -> show(result.value, generator.backend)
+                    is ToolResult.Success -> show(result.value, generator)
                     is ToolResult.Failure -> onFailure(result.error)
                 }
             } finally {
@@ -99,7 +112,7 @@ class GenerateViewModel @Inject constructor(
         }
     }
 
-    private fun show(image: GeneratedImage, backend: InferenceBackend) {
+    private fun show(image: GeneratedImage, generator: ImageGenerator) {
         last = image
         _uiState.update {
             it.copy(
@@ -108,7 +121,8 @@ class GenerateViewModel @Inject constructor(
                     prompt = image.request.prompt,
                     seed = image.request.seed,
                     size = image.request.size,
-                    backend = backend,
+                    variant = generator.variant,
+                    backend = generator.backend,
                     totalMs = image.totalMs,
                     stageMs = image.stageDurationsMs,
                 ),

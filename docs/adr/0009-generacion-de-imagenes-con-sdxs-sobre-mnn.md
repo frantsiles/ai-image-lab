@@ -88,5 +88,5 @@ Resto de herramientas en el laboratorio del Honor 90 (mediana):
 - SDXS en un paso produce errores típicos (p. ej. colas o patas de más) y no tiene filtro de contenido.
   Su licencia (CreativeML Open RAIL++-M) trae restricciones de uso que hay que respetar (ver `models/README.md`).
 - El APK crece 6 MB (libMNN.so + libmnn_jni.so).
-- Pendiente: medir en el Honor 90 (Adreno 644, posible NPU Hexagon por QNN), probar SDXS con pesos int8
-  (la mitad de memoria) y modelos de 2 a 4 pasos (LCM) para mejor calidad.
+- Pesos int8: ver [ADR 0010](0010-pesos-int8-para-sdxs.md).
+- Pendiente: NPU Hexagon del Honor 90 por QNN y modelos de 2 a 4 pasos (LCM) para mejor calidad.

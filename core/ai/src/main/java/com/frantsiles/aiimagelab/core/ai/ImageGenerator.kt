@@ -15,6 +15,11 @@ interface ImageGenerator {
     val displayName: String
     /** Nombre corto del modelo, p. ej. "SDXS-512". */
     val modelName: String
+    /**
+     * Versión de los pesos del mismo modelo, p. ej. "int8" o "fp16". Distingue generadores que
+     * comparten modelo y backend.
+     */
+    val variant: String
     val backend: InferenceBackend
     /** Nombre del runtime para mostrar, p. ej. "MNN 3.6.2". */
     val runtime: String

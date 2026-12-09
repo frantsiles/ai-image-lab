@@ -1,0 +1,27 @@
+diff --git a/tools/converter/source/common/WeightQuantAndCoding.cpp b/tools/converter/source/common/WeightQuantAndCoding.cpp
+index 5e5807f..86d2108 100644
+--- a/tools/converter/source/common/WeightQuantAndCoding.cpp
++++ b/tools/converter/source/common/WeightQuantAndCoding.cpp
+@@ -1,3 +1,4 @@
++#include "half.hpp"
+ //
+ //  WeightQuantAndCoding.cpp
+ //  MNNConverter
+@@ -84,6 +85,17 @@ void WeightQuantAndCoding(std::unique_ptr<MNN::OpT>& op, const modelConfig& conf
+     }
+     auto param = op->main.AsConvolution2D();
+     auto& common = param->common;
++    // Parche local (ai-image-lab): pesos guardados en fp16 (quanParameter tipo 3) se decodifican
++    // a float para poder recuantizarlos a int8 con --weightQuantBits.
++    if (param->quanParameter.get() != nullptr && param->quanParameter->type == 3 &&
++        config.weightQuantBits > 0 && param->weight.empty()) {
++        auto& buffer = param->quanParameter->buffer;
++        auto halfs = reinterpret_cast<const half_float::half*>(buffer.data());
++        size_t count = buffer.size() / sizeof(half_float::half);
++        param->weight.resize(count);
++        for (size_t i = 0; i < count; ++i) param->weight[i] = (float)halfs[i];
++        param->quanParameter.reset();
++    }
+     if (param->quanParameter.get() != nullptr) {
+         return;
+     }

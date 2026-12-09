@@ -106,7 +106,7 @@ internal fun GenerateScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.modelMissing) ModelMissingCard(state.modelName)
+            if (state.modelMissing) ModelMissingCard(state.modelName, state.variant)
             PromptField(state, onIntent)
             SeedRow(state, onIntent)
             OptionChips(
@@ -117,6 +117,16 @@ internal fun GenerateScreen(
                 text = { "$it × $it" },
                 onSelect = { onIntent(GenerateIntent.SelectSize(it)) },
             )
+            if (state.variants.size > 1) {
+                OptionChips(
+                    label = stringResource(R.string.generate_variant),
+                    options = state.variants,
+                    selected = state.variant,
+                    enabled = !state.isBusy,
+                    text = { it },
+                    onSelect = { onIntent(GenerateIntent.SelectVariant(it)) },
+                )
+            }
             if (state.backends.size > 1) {
                 OptionChips(
                     label = stringResource(R.string.generate_backend),
@@ -220,6 +230,7 @@ private fun ResultCard(result: GeneratedUi, busy: Boolean, onIntent: (GenerateIn
         Text(
             stringResource(
                 R.string.generate_info,
+                result.variant,
                 result.backend.name,
                 seconds(result.totalMs),
                 result.seed,
@@ -252,11 +263,11 @@ private fun ResultCard(result: GeneratedUi, busy: Boolean, onIntent: (GenerateIn
 }
 
 @Composable
-private fun ModelMissingCard(modelName: String?) {
+private fun ModelMissingCard(modelName: String?, variant: String?) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                stringResource(R.string.generate_model_missing, modelName.orEmpty()),
+                stringResource(R.string.generate_model_missing, listOfNotNull(modelName, variant).joinToString(" ")),
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(stringResource(R.string.generate_model_missing_hint), style = MaterialTheme.typography.bodySmall)
