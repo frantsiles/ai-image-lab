@@ -162,6 +162,13 @@ class ImageProcessor @Inject constructor() {
         return output
     }
 
+    /** Máscara con lo que es opaco en [a] o en [b] (mismo tamaño). */
+    fun unionMasks(a: Bitmap, b: Bitmap): Bitmap {
+        val output = a.copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(output).drawBitmap(b, 0f, 0f, null)
+        return output
+    }
+
     /** Máscara con lo que es opaco en [a] y también en [b] (mismo tamaño). */
     fun intersectMasks(a: Bitmap, b: Bitmap): Bitmap {
         val output = a.copy(Bitmap.Config.ARGB_8888, true)

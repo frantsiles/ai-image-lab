@@ -2,6 +2,7 @@ package com.frantsiles.aiimagelab.feature.lab
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
+import com.frantsiles.aiimagelab.ai.orchestration.ChoiceStats
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkStats
@@ -12,6 +13,8 @@ data class LabUiState(
     val device: DeviceInfo? = null,
     val config: BenchmarkConfig = BenchmarkConfig(),
     val tools: List<ToolUi> = emptyList(),
+    /** Elecciones registradas al borrar objetos y cuántas coincidieron con la recomendación. */
+    val eraseChoices: ChoiceStats? = null,
 ) {
     val isRunning: Boolean get() = tools.any { it.status is ToolStatus.Running }
 }

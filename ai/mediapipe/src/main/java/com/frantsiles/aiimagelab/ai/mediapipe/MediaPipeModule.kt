@@ -2,6 +2,7 @@ package com.frantsiles.aiimagelab.ai.mediapipe
 
 import android.content.Context
 import com.frantsiles.aiimagelab.core.ai.ImageTool
+import com.frantsiles.aiimagelab.core.ai.ImageEmbedder
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.MaskRefiner
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
@@ -38,6 +39,15 @@ internal object MediaPipeModule {
         @ApplicationContext context: Context,
         config: SmartMaskConfig,
     ): Set<MaskRefiner> = BACKENDS.mapTo(LinkedHashSet()) { backend -> MagicTouchMaskRefiner(context, config, backend) }
+
+    /** El generador de embeddings es liviano (4 MB): CPU basta y evita competir por la GPU con el borrado. */
+    @Provides
+    @Singleton
+    @ElementsIntoSet
+    fun provideImageEmbedders(@ApplicationContext context: Context): Set<ImageEmbedder> =
+        setOf(MediaPipeImageEmbedder(context, EMBEDDER_ASSET, InferenceBackend.CPU))
+
+    private const val EMBEDDER_ASSET = "models/mobilenet_v3_small.tflite"
 
     @Provides
     @Singleton

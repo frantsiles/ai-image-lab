@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frantsiles.aiimagelab.ai.orchestration.ObjectRemovalOrchestrator
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolRegistry
@@ -26,6 +27,7 @@ import javax.inject.Inject
 @HiltViewModel
 class LabViewModel @Inject internal constructor(
     private val registry: ToolRegistry,
+    private val orchestrator: ObjectRemovalOrchestrator,
     private val deviceInfoProvider: DeviceInfoProvider,
     private val runner: BenchmarkRunner,
     private val config: BenchmarkConfig,
@@ -38,6 +40,7 @@ class LabViewModel @Inject internal constructor(
             device = deviceInfoProvider.current(),
             config = config,
             tools = registry.tools.map { it.toUi() },
+            eraseChoices = orchestrator.choiceStats(),
         ),
     )
     val uiState: StateFlow<LabUiState> = _uiState.asStateFlow()
@@ -45,7 +48,9 @@ class LabViewModel @Inject internal constructor(
     fun onIntent(intent: LabIntent) {
         when (intent) {
             is LabIntent.RunBenchmark -> runBenchmark(intent.toolId)
-            is LabIntent.RefreshDevice -> _uiState.update { it.copy(device = deviceInfoProvider.current()) }
+            is LabIntent.RefreshDevice -> _uiState.update {
+                it.copy(device = deviceInfoProvider.current(), eraseChoices = orchestrator.choiceStats())
+            }
         }
     }
 

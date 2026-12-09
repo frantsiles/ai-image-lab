@@ -49,8 +49,17 @@ internal fun CandidatesPanel(state: EditorUiState, onIntent: (EditorIntent) -> U
         ) {
             val status = state.candidateProgress
                 ?.let { (done, total) -> stringResource(R.string.editor_candidates_progress, done, total) }
-                ?: stringResource(R.string.editor_candidates_pick)
+                ?: if (state.candidatesTie) stringResource(R.string.editor_candidates_tie)
+                else stringResource(R.string.editor_candidates_pick)
             Text(status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            selected?.scoreDetail?.let { detail ->
+                Text(
+                    stringResource(R.string.editor_candidate_detail, selected.score ?: 0, detail),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,6 +104,11 @@ private fun CandidateCard(candidate: CandidateUi, selected: Boolean, onClick: ()
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(ThumbnailSize),
                     )
+                    candidate.duplicateOf != null -> Text(
+                        stringResource(R.string.editor_candidate_duplicate, candidate.duplicateOf),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     candidate.error != null -> Text(
                         stringResource(R.string.editor_candidate_failed),
                         style = MaterialTheme.typography.labelSmall,
@@ -103,12 +117,22 @@ private fun CandidateCard(candidate: CandidateUi, selected: Boolean, onClick: ()
                     else -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
             }
+            if (candidate.recommended) {
+                Text(
+                    stringResource(R.string.editor_candidate_recommended),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
                 candidate.label,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            candidate.score?.let {
+                Text(stringResource(R.string.editor_candidate_score, it), style = MaterialTheme.typography.labelMedium)
+            }
             candidate.durationMs?.let { ms ->
                 Text(
                     String.format(Locale.ROOT, "%.1f s · %s", ms / MILLIS_PER_SECOND, candidate.backend?.name.orEmpty()),

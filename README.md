@@ -23,7 +23,7 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
 | `ai/mediapipe` | Herramientas con MediaPipe: quitar fondo y ajustar la marca al objeto (CPU y GPU) |
 | `ai/litert` | Herramientas con LiteRT: mejorar resolución ×4 y borrar objetos con MI-GAN o big-LaMa (CPU y GPU) |
-| `ai/orchestration` | Orquestador de borrado: máscara inteligente, varios candidatos y registro de elecciones |
+| `ai/orchestration` | Orquestador de borrado: máscara inteligente, varios candidatos, puntuación automática y registro de elecciones |
 | `buildSrc` | Tarea de Gradle que descarga los modelos |
 
 Las decisiones de arquitectura están en [docs/adr/](docs/adr/).

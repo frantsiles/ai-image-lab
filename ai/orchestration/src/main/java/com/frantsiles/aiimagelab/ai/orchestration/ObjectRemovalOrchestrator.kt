@@ -32,6 +32,8 @@ class EraseCandidate(
     val rect: PixelRect,
     val durationMs: Long,
     val backend: InferenceBackend,
+    /** Puntaje automático; null si no se pudo calcular. */
+    val score: CandidateScore? = null,
 )
 
 /**
@@ -46,6 +48,13 @@ sealed interface CandidateEvent {
     data class Started(val index: Int, val total: Int, val spec: CandidateSpec) : CandidateEvent
     class Ready(val index: Int, val candidate: EraseCandidate) : CandidateEvent
     data class Failed(val index: Int, val spec: CandidateSpec, val error: ToolError) : CandidateEvent
+    /** El candidato [index] salió igual al [sameAs]: se descarta y no cuenta en la puntuación. */
+    data class Duplicate(val index: Int, val sameAs: Int) : CandidateEvent
+    /**
+     * Todos terminaron. [recommended] es el de mayor puntaje, o null si ninguno se pudo puntuar o si
+     * hay empate (los dos primeros están a menos de [RemovalConfig.minScoreGap]).
+     */
+    data class Ranked(val recommended: Int?, val tie: Boolean) : CandidateEvent
 }
 
 /**
@@ -59,6 +68,7 @@ class ObjectRemovalOrchestrator @Inject internal constructor(
     private val processor: ImageProcessor,
     private val config: RemovalConfig,
     private val choiceLog: ChoiceLog,
+    private val scorer: CandidateScorer,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) {
     val hasSmartMask: Boolean get() = refiners.isNotEmpty()
@@ -135,13 +145,46 @@ class ObjectRemovalOrchestrator @Inject internal constructor(
         }
         return withContext(dispatcher) {
             val longest = max(image.width, image.height)
+            val solid = fillGaps(chosen)
             val limit = processor.dilateMask(painted, longest * config.limitFraction)
-            val trimmed = processor.intersectMasks(chosen, limit)
+            val trimmed = processor.intersectMasks(solid, limit)
             val radius = max(config.minDilation, longest * config.dilationFraction)
             val dilated = processor.dilateMask(trimmed, radius)
-            listOf(painted, limit, trimmed, chosen).forEach { it.recycle() }
+            listOf(painted, limit, trimmed, chosen, solid).distinct().forEach { it.recycle() }
             ToolResult.Success(SmartMaskResult(dilated, bestLabel, bestIou))
         }
+    }
+
+    /**
+     * Cierra franjas angostas y rellena huecos interiores de la máscara. Los segmentadores suelen dejar
+     * fuera partes oscuras del objeto (p. ej. chorreados de chocolate); si quedan como huecos, el modelo
+     * de borrado las trata como fondo a conservar y deja un "fantasma". Se trabaja a resolución reducida
+     * y el resultado se une a la máscara fina, que conserva el detalle del contorno.
+     */
+    private fun fillGaps(mask: Bitmap): Bitmap {
+        val scale = config.morphologySize.toFloat() / max(mask.width, mask.height)
+        val w = max(1, (mask.width * scale).roundToInt())
+        val h = max(1, (mask.height * scale).roundToInt())
+        val small = Bitmap.createScaledBitmap(mask, w, h, true)
+        val pixels = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+        if (small !== mask) small.recycle()
+        val radius = max(1, (max(w, h) * config.closeFraction).roundToInt())
+        val closed = MaskGeometry.fillHoles(MaskGeometry.close(MaskGeometry.toBooleans(pixels), w, h, radius), w, h)
+        val solidSmall = Bitmap.createBitmap(MaskGeometry.toPixels(closed), w, h, Bitmap.Config.ARGB_8888)
+        val solid = Bitmap.createScaledBitmap(solidSmall, mask.width, mask.height, true)
+        if (solid !== solidSmall) solidSmall.recycle()
+        val union = processor.unionMasks(mask, solid)
+        solid.recycle()
+        return union
+    }
+
+    /** Versión reducida del parche para comparar candidatos entre sí. */
+    private fun fingerprint(patch: Bitmap): IntArray {
+        val small = Bitmap.createScaledBitmap(patch, FINGERPRINT_SIZE, FINGERPRINT_SIZE, true)
+        val pixels = IntArray(FINGERPRINT_SIZE * FINGERPRINT_SIZE)
+            .also { small.getPixels(it, 0, FINGERPRINT_SIZE, 0, 0, FINGERPRINT_SIZE, FINGERPRINT_SIZE) }
+        if (small !== patch) small.recycle()
+        return pixels
     }
 
     private class HintAttempt(val label: String, val positive: List<MaskStroke>, val negative: List<MaskStroke>)
@@ -175,13 +218,36 @@ class ObjectRemovalOrchestrator @Inject internal constructor(
         val rect = InpaintRegion.expand(bounds, margin, image.width, image.height)
         // La imagen y la máscara espejadas se calculan una sola vez, si algún candidato las usa
         val mirroredInputs by lazy { processor.flipHorizontal(image) to processor.flipHorizontal(mask) }
+        val reference = scorer.reference(image, mask, rect, bounds)
+        val scores = mutableMapOf<Int, Float>()
+        val fingerprints = mutableMapOf<Int, IntArray>()
 
         config.plan.forEachIndexed { index, spec ->
             emit(CandidateEvent.Started(index, config.plan.size, spec))
             val (input, inputMask) = if (spec.mirrored) mirroredInputs else image to mask
-            emit(generate(index, spec, input, inputMask, rect, backends))
+            val event = generate(index, spec, input, inputMask, rect, backends)
+            if (event is CandidateEvent.Ready) {
+                val fingerprint = fingerprint(event.candidate.patch)
+                val sameAs = fingerprints.entries.firstOrNull { (_, other) ->
+                    CandidateMetrics.meanAbsDiff(fingerprint, other) < config.duplicateThreshold
+                }?.key
+                if (sameAs != null) {
+                    event.candidate.patch.recycle()
+                    emit(CandidateEvent.Duplicate(index, sameAs))
+                } else {
+                    fingerprints[index] = fingerprint
+                    val score = scorer.score(reference, event.candidate.patch)
+                    scores[index] = score.total
+                    emit(CandidateEvent.Ready(index, event.candidate.withScore(score)))
+                }
+            } else {
+                emit(event)
+            }
         }
         if (config.plan.any { it.mirrored }) mirroredInputs.let { (i, m) -> i.recycle(); m.recycle() }
+        val ranking = scores.entries.sortedByDescending { it.value }
+        val tie = ranking.size >= 2 && ranking[0].value - ranking[1].value < config.minScoreGap
+        emit(CandidateEvent.Ranked(recommended = ranking.firstOrNull()?.key.takeUnless { tie }, tie = tie))
     }.flowOn(dispatcher)
 
     /** Foto completa con el relleno del candidato aplicado. */
@@ -189,9 +255,27 @@ class ObjectRemovalOrchestrator @Inject internal constructor(
         processor.pastePatch(image, candidate.patch, candidate.rect.left, candidate.rect.top)
     }
 
-    fun recordChoice(candidates: List<EraseCandidate>, chosenIndex: Int) {
-        choiceLog.record(candidates.map { it.spec }, chosenIndex, candidates.map { it.durationMs })
+    /**
+     * @param chosenIndex y [recommendedIndex] son posiciones dentro de [candidates].
+     */
+    fun recordChoice(candidates: List<EraseCandidate>, chosenIndex: Int, recommendedIndex: Int?) {
+        choiceLog.record(
+            ChoiceRecord(
+                candidates = candidates.map { ChoiceRecord.Item(it.spec, it.durationMs, it.score) },
+                chosen = chosenIndex,
+                recommended = recommendedIndex,
+            ),
+        )
     }
+
+    fun choiceStats(): ChoiceStats = choiceLog.stats()
+
+    private companion object {
+        const val FINGERPRINT_SIZE = 64
+    }
+
+    private fun EraseCandidate.withScore(score: CandidateScore) =
+        EraseCandidate(spec, patch, rect, durationMs, backend, score)
 
     private suspend fun generate(
         index: Int,

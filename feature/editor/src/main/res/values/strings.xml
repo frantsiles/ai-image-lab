@@ -28,7 +28,12 @@
     <string name="editor_candidates_progress">Generando opciones: %1$d de %2$d</string>
     <string name="editor_candidates_pick">Toca una opción para verla y elige la mejor</string>
     <string name="editor_candidates_use">Usar esta</string>
+    <string name="editor_candidates_tie">Sin una clara ganadora: los puntajes casi empatan, elige tú</string>
     <string name="editor_candidate_failed">Falló</string>
+    <string name="editor_candidate_duplicate">Igual a %1$s</string>
+    <string name="editor_candidate_recommended">★ Recomendada</string>
+    <string name="editor_candidate_score">%1$d pts</string>
+    <string name="editor_candidate_detail">Puntaje %1$d: %2$s</string>
     <string name="editor_msg_mask_refined">Ajustado al objeto (%1$s, coincide %2$d %%)</string>
     <string name="editor_apply">Aplicar</string>
     <string name="editor_cancel">Cancelar</string>

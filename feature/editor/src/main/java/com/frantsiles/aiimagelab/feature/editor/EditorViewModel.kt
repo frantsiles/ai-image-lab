@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+import kotlin.math.roundToInt
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
@@ -78,6 +79,10 @@ class EditorViewModel @Inject constructor(
     /** Candidatos de borrado generados, en el orden del plan (null = pendiente o fallido). */
     private var candidates: MutableList<EraseCandidate?> = mutableListOf()
     private var candidatesJob: Job? = null
+    /** Índice recomendado por la puntuación, cuando todos terminaron. */
+    private var recommendedIndex: Int? = null
+    /** El usuario tocó un candidato: la recomendación ya no cambia su selección. */
+    private var userPicked = false
     private var previewJob: Job? = null
 
     fun onIntent(intent: EditorIntent) {
@@ -120,7 +125,10 @@ class EditorViewModel @Inject constructor(
             is EditorIntent.RefineMask -> refineMask()
             is EditorIntent.ClearSmartMask -> clearSmartMask()
             is EditorIntent.SetExplore -> _uiState.update { it.copy(exploreCandidates = intent.enabled) }
-            is EditorIntent.SelectCandidate -> selectCandidate(intent.index)
+            is EditorIntent.SelectCandidate -> {
+                userPicked = true
+                selectCandidate(intent.index)
+            }
             is EditorIntent.ApplyCandidate -> applyCandidate()
             is EditorIntent.Undo -> undo()
             is EditorIntent.Save -> save()
@@ -254,12 +262,15 @@ class EditorViewModel @Inject constructor(
     private fun startCandidates(source: Frame, mask: Bitmap) {
         val plan = orchestrator.plan
         candidates = MutableList(plan.size) { null }
+        recommendedIndex = null
+        userPicked = false
         _uiState.update {
             it.copy(
                 mode = EditorMode.Candidates,
                 candidates = plan.map { spec -> CandidateUi(spec.label) },
                 selectedCandidate = EditorUiState.NO_SELECTION,
                 candidatePreview = null,
+                candidatesTie = false,
                 candidateProgress = 0 to plan.size,
                 isBusy = true,
             )
@@ -280,13 +291,37 @@ class EditorViewModel @Inject constructor(
                 val candidate = event.candidate
                 candidates[event.index] = candidate
                 val thumbnail = withContext(processingDispatcher) { thumbnailOf(candidate.patch) }
+                val score = candidate.score
                 updateCandidate(event.index) {
-                    it.copy(thumbnail = thumbnail.asImageBitmap(), durationMs = candidate.durationMs, backend = candidate.backend)
+                    it.copy(
+                        thumbnail = thumbnail.asImageBitmap(),
+                        durationMs = candidate.durationMs,
+                        backend = candidate.backend,
+                        score = score?.let { s -> (s.total * PERCENT).roundToInt() },
+                        scoreDetail = score?.parts?.entries?.joinToString(" · ") { (metric, value) ->
+                            "${metric.label} ${(value * PERCENT).roundToInt()}"
+                        },
+                    )
                 }
                 // El primero que termina se muestra de inmediato
                 if (_uiState.value.selectedCandidate == EditorUiState.NO_SELECTION) selectCandidate(event.index)
             }
             is CandidateEvent.Failed -> updateCandidate(event.index) { it.copy(error = event.error.describe()) }
+            is CandidateEvent.Duplicate -> {
+                val original = _uiState.value.candidates.getOrNull(event.sameAs)?.label.orEmpty()
+                updateCandidate(event.index) { it.copy(duplicateOf = original) }
+            }
+            is CandidateEvent.Ranked -> {
+                recommendedIndex = event.recommended
+                _uiState.update { state ->
+                    state.copy(
+                        candidates = state.candidates.mapIndexed { i, c -> c.copy(recommended = i == event.recommended) },
+                        candidatesTie = event.tie,
+                    )
+                }
+                // Si el usuario no eligió nada todavía, se le muestra la recomendada
+                event.recommended?.let { if (!userPicked) selectCandidate(it) }
+            }
         }
     }
 
@@ -319,7 +354,8 @@ class EditorViewModel @Inject constructor(
             _uiState.update { it.copy(isBusy = true) }
             try {
                 val ready = candidates.filterNotNull()
-                orchestrator.recordChoice(ready, ready.indexOf(candidate))
+                val recommended = recommendedIndex?.let { candidates.getOrNull(it) }?.let { ready.indexOf(it) }
+                orchestrator.recordChoice(ready, ready.indexOf(candidate), recommended)
                 val result = orchestrator.compose(source.bitmap, candidate)
                 discardCandidates()
                 commit(source, Frame(result, source.hasTransparency))
@@ -443,6 +479,7 @@ class EditorViewModel @Inject constructor(
         val AI_TASKS = listOf(ToolTask.INPAINTING, ToolTask.BACKGROUND_REMOVAL, ToolTask.SUPER_RESOLUTION)
         /** Lado máximo de las miniaturas de candidatos, en píxeles. */
         const val THUMBNAIL_SIZE = 320
+        const val PERCENT = 100
         val EXPORT_TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
     }
 }

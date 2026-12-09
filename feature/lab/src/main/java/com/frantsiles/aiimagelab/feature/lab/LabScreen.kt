@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frantsiles.aiimagelab.ai.orchestration.ChoiceStats
 import com.frantsiles.aiimagelab.core.ai.device.DeviceInfo
 
 private val PreviewSize = 72.dp
@@ -66,6 +67,7 @@ internal fun LabScreen(state: LabUiState, onIntent: (LabIntent) -> Unit, onBack:
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.device?.let { device -> item(key = "device") { DeviceCard(device) } }
+            state.eraseChoices?.let { stats -> item(key = "erase-choices") { EraseChoicesCard(stats) } }
             item(key = "tools-header") {
                 Column {
                     Text(stringResource(R.string.lab_tools), style = MaterialTheme.typography.titleMedium)
@@ -102,6 +104,23 @@ private fun DeviceCard(device: DeviceInfo) {
             InfoRow(R.string.lab_device_ram, "${device.totalRamMb} MB / ${device.availableRamMb} MB")
             InfoRow(R.string.lab_device_heap, "${device.largeHeapLimitMb} MB")
             InfoRow(R.string.lab_device_gles, device.glEsVersion)
+        }
+    }
+}
+
+/** Qué tan seguido la puntuación automática recomendó lo mismo que eligió el usuario. */
+@Composable
+private fun EraseChoicesCard(stats: ChoiceStats) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.lab_erase_title), style = MaterialTheme.typography.titleMedium)
+            InfoRow(R.string.lab_erase_total, stats.total.toString())
+            val agreement = stats.agreement
+            InfoRow(
+                R.string.lab_erase_agreement,
+                if (agreement == null) stringResource(R.string.lab_erase_no_data)
+                else stringResource(R.string.lab_erase_agreement_value, stats.agreed, stats.withRecommendation, (agreement * 100).toInt()),
+            )
         }
     }
 }

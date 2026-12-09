@@ -46,6 +46,8 @@ data class EditorUiState(
     val selectedCandidate: Int = NO_SELECTION,
     /** Foto con el candidato elegido aplicado, para previsualizarla. */
     val candidatePreview: ImageBitmap? = null,
+    /** La puntuación no encontró una ganadora clara (los dos primeros casi empatan). */
+    val candidatesTie: Boolean = false,
     /** Candidatos terminados (bien o con error) y total; null si no se está generando. */
     val candidateProgress: Pair<Int, Int>? = null,
     val message: EditorMessage? = null,
@@ -67,6 +69,14 @@ data class CandidateUi(
     val durationMs: Long? = null,
     val backend: InferenceBackend? = null,
     val error: String? = null,
+    /** Puntaje automático de 0 a 100. */
+    val score: Int? = null,
+    /** Detalle del puntaje por métrica, p. ej. "reaparición 72 · entorno 81 …". */
+    val scoreDetail: String? = null,
+    /** Es el de mayor puntaje. */
+    val recommended: Boolean = false,
+    /** Salió igual a otro candidato (su etiqueta); se descarta. */
+    val duplicateOf: String? = null,
 ) {
     val isReady: Boolean get() = thumbnail != null
 }

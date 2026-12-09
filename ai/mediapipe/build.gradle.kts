@@ -40,10 +40,19 @@ val downloadMagicTouch = tasks.register<DownloadModelTask>("downloadMagicTouch")
     outputDir = layout.buildDirectory.dir("generated/models/magic_touch")
 }
 
+// MobileNet-V3 Small como generador de embeddings (Apache 2.0). Ver models/README.md y ADR 0007
+val downloadImageEmbedder = tasks.register<DownloadModelTask>("downloadImageEmbedder") {
+    url = "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/" +
+        "mobilenet_v3_small.tflite"
+    fileName = "mobilenet_v3_small.tflite"
+    outputDir = layout.buildDirectory.dir("generated/models/image_embedder")
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(downloadSelfieSegmenter, DownloadModelTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(downloadMagicTouch, DownloadModelTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadImageEmbedder, DownloadModelTask::outputDir)
     }
 }
 

@@ -55,4 +55,56 @@ class MaskGeometryTest {
         assertTrue(points.all { it.x in 0f..1f && it.y in 0f..1f })
         assertTrue(points.isNotEmpty())
     }
+
+    /** Dibuja una máscara desde texto: '#' = marcado. */
+    private fun grid(vararg rows: String): BooleanArray =
+        rows.joinToString("").map { it == '#' }.toBooleanArray()
+
+    private fun BooleanArray.render(width: Int) =
+        toList().chunked(width).joinToString("\n") { row -> row.joinToString("") { if (it) "#" else "." } }
+
+    @Test
+    fun `dilate y erode con radio 1`() {
+        val dot = grid(".....", ".....", "..#..", ".....", ".....")
+        val grown = MaskGeometry.dilate(dot, 5, 5, 1)
+        assertEquals(".....\n.###.\n.###.\n.###.\n.....", grown.render(5))
+        assertEquals(dot.render(5), MaskGeometry.erode(grown, 5, 5, 1).render(5))
+    }
+
+    @Test
+    fun `close une franjas separadas por un hueco angosto`() {
+        val bars = grid(".......", ".##.##.", ".##.##.", ".##.##.", ".......")
+        assertEquals(".......\n.#####.\n.#####.\n.#####.\n.......", MaskGeometry.close(bars, 7, 5, 1).render(7))
+    }
+
+    @Test
+    fun `erode achica tambien por el lado que toca el borde`() {
+        val full = grid("###", "###", "###")
+        assertEquals("...\n.#.\n...", MaskGeometry.erode(full, 3, 3, 1).render(3))
+    }
+
+    @Test
+    fun `close no agranda una mascara sin huecos`() {
+        val block = grid(".....", ".###.", ".###.", ".###.", ".....")
+        assertEquals(block.render(5), MaskGeometry.close(block, 5, 5, 1).render(5))
+    }
+
+    @Test
+    fun `fillHoles llena lo encerrado y respeta lo que toca el borde`() {
+        val ring = grid(
+            "#####.",
+            "#...#.",
+            "#...#.",
+            "#####.",
+        )
+        val filled = MaskGeometry.fillHoles(ring, 6, 4)
+        assertEquals("#####.\n#####.\n#####.\n#####.", filled.render(6))
+    }
+
+    @Test
+    fun `conversion entre pixeles y booleanos`() {
+        val pixels = intArrayOf(0, 0xFF000000.toInt(), 0x40000000)
+        assertEquals(listOf(false, true, false), MaskGeometry.toBooleans(pixels).toList())
+        assertEquals(0xFF000000.toInt(), MaskGeometry.toPixels(booleanArrayOf(true))[0])
+    }
 }

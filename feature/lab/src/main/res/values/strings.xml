@@ -16,4 +16,9 @@
     <string name="lab_device_ram">RAM total / libre</string>
     <string name="lab_device_heap">Límite de heap (largeHeap)</string>
     <string name="lab_device_gles">OpenGL ES</string>
+    <string name="lab_erase_title">Borrar objetos: puntuación automática</string>
+    <string name="lab_erase_total">Elecciones registradas</string>
+    <string name="lab_erase_agreement">Coincidió con tu elección</string>
+    <string name="lab_erase_agreement_value">%1$d de %2$d (%3$d %%)</string>
+    <string name="lab_erase_no_data">sin datos todavía</string>
 </resources>
