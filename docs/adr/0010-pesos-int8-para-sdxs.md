@@ -36,12 +36,16 @@ Demo en C++ con el mismo `libMNN.so` y la misma configuración que la app: fp32,
 | Honor 90, CPU | 16,2 s / 9,1 s / 2,9 GB | **6,7 s / 2,4 s / 1,2 GB** |
 | Honor 90, GPU (con caché) | 21,3 s en la app | 15,4 s / 9,8 s / 1,1 GB |
 
-En la app, en el Honor 90 (CPU, 512×512, tiempos con la carga de cada modelo):
+En la app (CPU, 512×512, semilla 7, tiempos con la carga de cada modelo):
 
-| Pesos | Total | Texto | UNet | Decodificar |
+| Equipo y pesos | Total | Texto | UNet | Decodificar |
 |---|---|---|---|---|
-| **int8** | **7,3 s** | 0,9 s | 3,9 s | 2,5 s |
-| fp16 | 19,1 s | 1,8 s | 14,8 s | 2,4 s |
+| Note 20, **int8** | **5,8 s** | 1,1 s | 3,3 s | 1,4 s |
+| Note 20, fp16 | 11,4 s | 1,6 s | 8,4 s | 1,4 s |
+| Honor 90, **int8** | **7,3 s** | 0,9 s | 3,9 s | 2,5 s |
+| Honor 90, fp16 | 19,1 s | 1,8 s | 14,8 s | 2,4 s |
+
+Con int8, los dos equipos dan la misma imagen también en la app.
 
 - La primera ejecución en GPU tarda 140 a 160 s, mientras ajusta los kernels; después usa la caché.
 - **Calidad:** int8 en CPU da la misma escena con cambios en detalles finos (PSNR 18,7 dB frente a fp16).
