@@ -20,9 +20,11 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `core/image` | Abrir, ajustar, recortar, rotar y guardar imágenes; fotos recientes y fotos compartidas |
 | `core/ai` | Contrato `ImageTool`, registro de herramientas, info del equipo y medición de tiempos |
 | `feature/editor` | Pantalla del editor |
+| `feature/generate` | Pantalla de generación de imágenes |
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
 | `ai/mediapipe` | Herramientas con MediaPipe: quitar fondo y ajustar la marca al objeto (CPU y GPU) |
 | `ai/litert` | Herramientas con LiteRT: mejorar resolución ×4 y borrar objetos con MI-GAN o big-LaMa (CPU y GPU) |
+| `ai/mnn` | Generar imágenes a partir de texto con SDXS-512 sobre MNN (CPU y GPU); compila MNN desde el código |
 | `ai/orchestration` | Orquestador de borrado: máscara inteligente, varios candidatos, puntuación automática y registro de elecciones |
 | `buildSrc` | Tarea de Gradle que descarga los modelos |
 
@@ -36,6 +38,20 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Si hay varios equipos conectados, agrega `-s <serial>` a `adb` (lista con `adb devices`).
+
+## Generar imágenes
+
+1. Copia el modelo al teléfono (880 MB; solo la primera vez):
+
+   ```bash
+   ANDROID_SERIAL=<serial> ./gradlew :ai:mnn:pushSdxs
+   ```
+
+2. En el editor, toca **Generar imagen** (o el pincel de la barra), escribe la descripción en inglés y
+   genera. Muestra el tiempo de cada etapa; **Editar** abre la imagen en el editor.
+
+En el Note 20 tarda unos 14 s en CPU y 65 s en GPU (512×512). La primera compilación de MNN tarda
+unos 4 minutos. Detalle en la [ADR 0009](docs/adr/0009-generacion-de-imagenes-con-sdxs-sobre-mnn.md).
 
 ## Abrir fotos rápido
 
@@ -66,5 +82,5 @@ y a la derecha el resultado. Toca o arrastra en cualquier punto de la imagen par
 
 ## Entorno
 
-- Android SDK en `~/Android/Sdk` (platform 34, build-tools 34 y 36)
+- Android SDK en `~/Android/Sdk` (platform 34, build-tools 34 y 36, NDK 29.0.14206865 y CMake 3.31.6 para MNN)
 - El Java del sistema es solo JRE. Gradle corre con JDK 21 (`gradle/gradle-daemon-jvm.properties`) y lo descarga solo si falta.

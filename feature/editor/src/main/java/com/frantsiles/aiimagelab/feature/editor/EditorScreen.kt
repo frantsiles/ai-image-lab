@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoFixNormal
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
@@ -90,10 +91,11 @@ import kotlin.math.min
 @Composable
 fun EditorRoute(
     onOpenLab: () -> Unit,
+    onOpenGenerate: () -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    EditorScreen(state = state, onIntent = viewModel::onIntent, onOpenLab = onOpenLab)
+    EditorScreen(state = state, onIntent = viewModel::onIntent, onOpenLab = onOpenLab, onOpenGenerate = onOpenGenerate)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +104,7 @@ internal fun EditorScreen(
     state: EditorUiState,
     onIntent: (EditorIntent) -> Unit,
     onOpenLab: () -> Unit,
+    onOpenGenerate: () -> Unit,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onIntent(EditorIntent.OpenImage(it)) }
@@ -125,6 +128,7 @@ internal fun EditorScreen(
                 title = { Text(stringResource(R.string.editor_title)) },
                 actions = {
                     ToolbarIcon(Icons.Default.AddPhotoAlternate, R.string.editor_open, !state.isBusy, openPicker)
+                    ToolbarIcon(Icons.Default.Brush, R.string.editor_generate, !state.isBusy, onOpenGenerate)
                     if (state.hasImage && state.recents.isNotEmpty()) {
                         ToolbarIcon(Icons.Default.History, R.string.editor_recents, !state.isBusy) {
                             showRecents = true
@@ -158,7 +162,7 @@ internal fun EditorScreen(
             Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 val image = state.image
                 if (image == null) {
-                    EmptyState(state = state, onIntent = onIntent, onOpen = openPicker)
+                    EmptyState(state = state, onIntent = onIntent, onOpen = openPicker, onGenerate = onOpenGenerate)
                 } else {
                     EditableImage(
                         image = state.candidatePreview ?: image,
@@ -235,7 +239,12 @@ private fun ToolbarIcon(icon: ImageVector, labelRes: Int, enabled: Boolean, onCl
 }
 
 @Composable
-private fun EmptyState(state: EditorUiState, onIntent: (EditorIntent) -> Unit, onOpen: () -> Unit) {
+private fun EmptyState(
+    state: EditorUiState,
+    onIntent: (EditorIntent) -> Unit,
+    onOpen: () -> Unit,
+    onGenerate: () -> Unit,
+) {
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,7 +253,12 @@ private fun EmptyState(state: EditorUiState, onIntent: (EditorIntent) -> Unit, o
         // Sin recientes el botón queda centrado; con recientes sube y deja la cuadrícula debajo
         if (state.recents.isEmpty()) Spacer(Modifier.weight(1f))
         Text(stringResource(R.string.editor_empty), style = MaterialTheme.typography.bodyLarge)
-        Button(onClick = onOpen, enabled = !state.isBusy) { Text(stringResource(R.string.editor_open)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onOpen, enabled = !state.isBusy) { Text(stringResource(R.string.editor_open)) }
+            FilledTonalButton(onClick = onGenerate, enabled = !state.isBusy) {
+                Text(stringResource(R.string.editor_generate))
+            }
+        }
         if (state.recents.isEmpty()) {
             Spacer(Modifier.weight(1f))
         } else {

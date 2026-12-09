@@ -12,9 +12,10 @@ App Android (laboratorio) para editar y generar imágenes con modelos de IA **lo
 
 ## Entorno local
 
-- `ANDROID_HOME=~/Android/Sdk` (platforms 34 y 36; build-tools 34.0.0 y 36.0.0)
+- `ANDROID_HOME=~/Android/Sdk` (platforms 34 y 36; build-tools 34.0.0 y 36.0.0; NDK 29.0.14206865 y CMake 3.31.6, que usa `:ai:mnn`)
 - Compilar y probar: `./gradlew assembleDebug testDebugUnitTest`
 - Gradle corre con JDK 21 (el Java del sistema no trae compilador)
 - El Note 20 Ultra puede aparecer varias veces en `adb devices` (USB + Wi-Fi): usar `adb -s <serial>`
-- Nuevas herramientas de IA: implementar `ImageTool` y registrarlas con `@Binds @IntoSet`
+- Nuevas herramientas de IA: implementar `ImageTool` y registrarlas con `@Binds @IntoSet`; los generadores de texto a imagen implementan `ImageGenerator`
+- MNN se compila desde el código en `.mnn/` (ignorado); el modelo SDXS se copia al teléfono con `./gradlew :ai:mnn:pushSdxs`
 - `adb` disponible en `platform-tools`

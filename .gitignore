@@ -21,6 +21,9 @@ captures/
 .DS_Store
 Thumbs.db
 
+# MNN compilado desde el código (ai/mnn)
+.mnn/
+
 # Modelos de IA (pesados: no se versionan)
 models/*
 !models/README.md
@@ -31,6 +34,7 @@ models/*
 *.ckpt
 *.bin
 *.pte
+*.mnn
 
 # Claude Code local
 .claude/settings.local.json

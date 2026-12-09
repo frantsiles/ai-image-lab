@@ -11,6 +11,7 @@ package com.frantsiles.aiimagelab.core.image
  * @property recentDirName carpeta dentro de los archivos privados de la app para las recientes.
  * @property recentThumbnailSize lado mayor de las miniaturas de recientes, en píxeles.
  * @property recentThumbnailQuality calidad WebP de las miniaturas [0, 100].
+ * @property temporaryDirName carpeta dentro de la caché para las copias temporales entre pantallas.
  */
 data class ImageConfig(
     val maxDecodeDimension: Int = 4096,
@@ -20,4 +21,5 @@ data class ImageConfig(
     val recentDirName: String = "recent",
     val recentThumbnailSize: Int = 256,
     val recentThumbnailQuality: Int = 80,
+    val temporaryDirName: String = "handoff",
 )

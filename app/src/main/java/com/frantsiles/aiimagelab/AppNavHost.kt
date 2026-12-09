@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.frantsiles.aiimagelab.feature.editor.EditorRoute
+import com.frantsiles.aiimagelab.feature.generate.GenerateRoute
 import com.frantsiles.aiimagelab.feature.lab.LabRoute
 import kotlinx.coroutines.flow.Flow
 
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 private object Routes {
     const val EDITOR = "editor"
     const val LAB = "lab"
+    const val GENERATE = "generate"
 }
 
 /** @param shareArrivals emite cuando llegan fotos compartidas: se vuelve al editor, que las abre. */
@@ -24,7 +26,17 @@ fun AppNavHost(shareArrivals: Flow<Unit>) {
     }
     NavHost(navController = navController, startDestination = Routes.EDITOR) {
         composable(Routes.EDITOR) {
-            EditorRoute(onOpenLab = { navController.navigate(Routes.LAB) })
+            EditorRoute(
+                onOpenLab = { navController.navigate(Routes.LAB) },
+                onOpenGenerate = { navController.navigate(Routes.GENERATE) },
+            )
+        }
+        composable(Routes.GENERATE) {
+            GenerateRoute(
+                onBack = { navController.popBackStack() },
+                // El editor ya recibió la imagen por la bandeja de entrada: solo hay que volver
+                onOpenEditor = { navController.popBackStack(Routes.EDITOR, inclusive = false) },
+            )
         }
         composable(Routes.LAB) {
             LabRoute(onBack = { navController.popBackStack() })

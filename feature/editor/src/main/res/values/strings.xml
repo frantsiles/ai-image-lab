@@ -2,10 +2,11 @@
 <resources>
     <string name="editor_title">Editor</string>
     <string name="editor_open">Abrir imagen</string>
+    <string name="editor_generate">Generar imagen</string>
     <string name="editor_undo">Deshacer</string>
     <string name="editor_save">Guardar en la galería</string>
     <string name="editor_lab">Laboratorio</string>
-    <string name="editor_empty">Abre una imagen para empezar a editar</string>
+    <string name="editor_empty">Abre una imagen o genera una para empezar a editar</string>
     <string name="editor_tool_adjust">Ajustes</string>
     <string name="editor_tool_crop">Recortar</string>
     <string name="editor_tool_rotate">Rotar</string>

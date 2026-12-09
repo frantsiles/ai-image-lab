@@ -10,6 +10,12 @@ interface ImageRepository {
 
     /** Guarda en la galería (Pictures/[ImageConfig.albumName]) y devuelve el Uri creado. */
     suspend fun saveToGallery(bitmap: Bitmap, displayName: String, format: ExportFormat): ImageResult<Uri>
+
+    /**
+     * Guarda una copia temporal (PNG, sin pérdida) en la caché de la app y devuelve su Uri.
+     * Sirve para pasar una imagen de una pantalla a otra (p. ej. de generar al editor).
+     */
+    suspend fun saveTemporary(bitmap: Bitmap, name: String): ImageResult<Uri>
 }
 
 /** JPEG para fotos; PNG cuando hay transparencia (JPEG no tiene canal alfa). */

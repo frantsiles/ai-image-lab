@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -76,6 +77,20 @@ internal class MediaStoreImageRepository @Inject constructor(
                     resolver.delete(uri, null, null)
                     throw e
                 }
+            }
+        }
+
+    override suspend fun saveTemporary(bitmap: Bitmap, name: String): ImageResult<Uri> =
+        withContext(ioDispatcher) {
+            runCatchingImage(ImageError::SaveFailed) {
+                val dir = File(context.cacheDir, config.temporaryDirName).apply { mkdirs() }
+                val file = File(dir, "$name.${ExportFormat.PNG.extension}")
+                file.outputStream().use { out ->
+                    check(bitmap.compress(ExportFormat.PNG.compressFormat, config.jpegQuality, out)) {
+                        "Falló la compresión PNG"
+                    }
+                }
+                Uri.fromFile(file)
             }
         }
 

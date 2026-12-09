@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="generate_title">Generar imagen</string>
+    <string name="generate_back">Volver</string>
+    <string name="generate_prompt">Descripción</string>
+    <string name="generate_prompt_placeholder">a red vintage car parked on a cobblestone street, photo</string>
+    <string name="generate_prompt_hint">En inglés funciona mejor: el modelo entiende texto con CLIP</string>
+    <string name="generate_seed">Semilla</string>
+    <string name="generate_seed_roll">Otra semilla</string>
+    <string name="generate_seed_random">Aleatoria</string>
+    <string name="generate_size">Tamaño</string>
+    <string name="generate_backend">Backend</string>
+    <string name="generate_run">Generar</string>
+    <string name="generate_stage_text">Codificando el texto…</string>
+    <string name="generate_stage_denoise">Generando (un paso de la UNet)…</string>
+    <string name="generate_stage_decode">Decodificando la imagen…</string>
+    <string name="generate_info">%1$s · %2$s s · semilla %3$d · %4$d px</string>
+    <string name="generate_stages">Texto %1$s s · UNet %2$s s · Decodificar %3$s s (incluye cargar cada modelo)</string>
+    <string name="generate_edit">Editar</string>
+    <string name="generate_save">Guardar</string>
+    <string name="generate_variation">Otra versión</string>
+    <string name="generate_model_missing">Falta el modelo %1$s en el teléfono</string>
+    <string name="generate_model_missing_hint">Pesa 880 MB y no va dentro de la app. Cópialo desde la computadora con: ./gradlew :ai:mnn:pushSdxs</string>
+    <string name="generate_msg_saved">Imagen guardada en la galería</string>
+    <string name="generate_msg_save_failed">No se pudo guardar la imagen</string>
+    <string name="generate_msg_failed">No se pudo generar: %1$s</string>
+</resources>

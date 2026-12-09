@@ -1,6 +1,7 @@
 package com.frantsiles.aiimagelab.core.ai.di
 
 import com.frantsiles.aiimagelab.core.ai.ImageEmbedder
+import com.frantsiles.aiimagelab.core.ai.ImageGenerator
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.MaskRefiner
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkRunner
@@ -23,6 +24,9 @@ abstract class AiModule {
 
     @Multibinds
     abstract fun imageEmbedders(): Set<ImageEmbedder>
+
+    @Multibinds
+    abstract fun imageGenerators(): Set<ImageGenerator>
 
     companion object {
         @Provides
