@@ -17,7 +17,7 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `models/` | Modelos descargados para pruebas locales (no se suben a git) |
 | `app/` | Composición, navegación y raíz de Hilt |
 | `core/designsystem` | Tema de Compose |
-| `core/image` | Abrir, ajustar, recortar, rotar y guardar imágenes |
+| `core/image` | Abrir, ajustar, recortar, rotar y guardar imágenes; fotos recientes y fotos compartidas |
 | `core/ai` | Contrato `ImageTool`, registro de herramientas, info del equipo y medición de tiempos |
 | `feature/editor` | Pantalla del editor |
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
@@ -36,6 +36,27 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Si hay varios equipos conectados, agrega `-s <serial>` a `adb` (lista con `adb devices`).
+
+## Abrir fotos rápido
+
+- **Recientes:** las últimas 12 fotos abiertas quedan guardadas en la app. Aparecen bajo "Abrir imagen"
+  y, con una foto abierta, en el ícono de historial. Mantén presionada una para quitarla.
+- **Compartir:** desde la galería, *Compartir → AI Image Lab* abre la foto en el editor. Si compartes
+  varias, se abre la primera y las demás quedan en recientes.
+
+Detalle en la [ADR 0008](docs/adr/0008-fotos-recientes-y-compartir.md).
+
+## Comparar antes y después
+
+El ícono de comparar (barra superior) pone un divisor sobre la imagen: a la izquierda se ve el "antes"
+y a la derecha el resultado. Toca o arrastra en cualquier punto de la imagen para mover la línea.
+
+- En la vista previa de **ajustes**, "antes" es la imagen sin ajustar.
+- En la lista de **candidatos de borrado**, "antes" es la foto sin el candidato aplicado.
+- Fuera de una vista previa se elige entre el **paso anterior** y el **original** (la foto tal como se abrió).
+- No está disponible al recortar ni al pintar la zona a borrar, porque esos modos usan gestos sobre la
+  imagen, ni cuando la forma cambió (tras recortar o rotar). Tras mejorar la resolución sí, porque la
+  forma no cambia.
 
 ## Agregar una herramienta de IA
 

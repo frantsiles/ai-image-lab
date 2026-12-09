@@ -3,6 +3,7 @@ package com.frantsiles.aiimagelab.feature.editor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,9 +25,15 @@ import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import com.frantsiles.aiimagelab.core.image.ImageRepository
 import com.frantsiles.aiimagelab.core.image.ImageResult
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
+import com.frantsiles.aiimagelab.core.image.RecentImage
+import com.frantsiles.aiimagelab.core.image.RecentImagesRepository
+import com.frantsiles.aiimagelab.core.image.SharedImageInbox
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +54,8 @@ class EditorViewModel @Inject constructor(
     private val processor: ImageProcessor,
     private val toolRegistry: ToolRegistry,
     private val orchestrator: ObjectRemovalOrchestrator,
+    private val recentImages: RecentImagesRepository,
+    sharedImages: SharedImageInbox,
     private val config: EditorConfig,
     @param:DefaultDispatcher private val processingDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -72,6 +81,8 @@ class EditorViewModel @Inject constructor(
     /** Imagen de trabajo. Vive aquí y no en el estado: la UI solo recibe un ImageBitmap. */
     private var current: Frame? = null
     private val history = ArrayDeque<Frame>()
+    /** La foto tal como se abrió; se conserva aunque salga del historial, para compararla. */
+    private var original: Frame? = null
 
     /** Máscara ajustada al objeto, a la resolución de la foto. */
     private var smartMask: Bitmap? = null
@@ -84,10 +95,24 @@ class EditorViewModel @Inject constructor(
     /** El usuario tocó un candidato: la recomendación ya no cambia su selección. */
     private var userPicked = false
     private var previewJob: Job? = null
+    private var openJob: Job? = null
+
+    /** Miniaturas de recientes ya decodificadas, por id. */
+    private val recentThumbnails = mutableMapOf<String, ImageBitmap>()
+
+    init {
+        viewModelScope.launch { recentImages.recents.collectLatest(::showRecents) }
+        viewModelScope.launch { sharedImages.arrivals.collect(::receiveShared) }
+    }
 
     fun onIntent(intent: EditorIntent) {
         when (intent) {
-            is EditorIntent.OpenImage -> open(intent.uri)
+            is EditorIntent.OpenImage -> open { recentImages.add(intent.uri).localUriOr(intent.uri) }
+            is EditorIntent.OpenRecent -> open { recentImages.touch(intent.id)?.uri }
+            is EditorIntent.SetComparing -> _uiState.update { it.copy(comparing = intent.enabled) }
+            is EditorIntent.SetCompareTarget -> _uiState.update { it.copy(compareTarget = intent.target) }
+            is EditorIntent.RemoveRecent -> viewModelScope.launch { recentImages.remove(intent.id) }
+            is EditorIntent.ClearRecents -> viewModelScope.launch { recentImages.clear() }
             is EditorIntent.SetMode -> _uiState.update { it.copy(mode = intent.mode) }
             is EditorIntent.ChangeAdjustments -> _uiState.update { it.copy(adjustments = intent.adjustments) }
             is EditorIntent.ApplyAdjustments -> {
@@ -136,13 +161,66 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    private fun open(uri: Uri) = runBusy {
-        when (val result = repository.load(uri)) {
-            is ImageResult.Success -> {
-                history.clear()
-                publish(Frame(result.value, hasTransparency = false))
+    /**
+     * Abre una foto nueva. [resolve] devuelve qué Uri decodificar (normalmente la copia en recientes);
+     * null = ya no existe. Los candidatos en curso se descartan; otra tarea de IA se espera a que termine.
+     */
+    private fun open(resolve: suspend () -> Uri?) {
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            candidatesJob?.cancelAndJoin()
+            previewJob?.cancelAndJoin()
+            _uiState.first { !it.isBusy }
+            _uiState.update { it.copy(isBusy = true) }
+            try {
+                val uri = resolve()
+                val result = if (uri == null) null else repository.load(uri)
+                when (result) {
+                    is ImageResult.Success -> {
+                        resetMode()
+                        history.clear()
+                        val frame = Frame(result.value, hasTransparency = false)
+                        original = frame
+                        publish(frame)
+                    }
+                    is ImageResult.Failure -> showError(result.error, EditorMessage.LoadFailed)
+                    null -> _uiState.update { it.copy(message = EditorMessage.LoadFailed) }
+                }
+            } finally {
+                _uiState.update { it.copy(isBusy = false) }
             }
-            is ImageResult.Failure -> showError(result.error, EditorMessage.LoadFailed)
+        }
+    }
+
+    /**
+     * Fotos compartidas desde otra app: todas pasan a recientes y se abre la primera.
+     * Se copian ya, porque el permiso de lectura que da la galería es temporal.
+     */
+    private fun receiveShared(uris: List<Uri>) {
+        open {
+            // En orden inverso para que la primera compartida quede al frente de recientes
+            val first = uris.reversed().map { recentImages.add(it) }.last()
+            if (uris.size > 1) _uiState.update { it.copy(message = EditorMessage.SharedReceived(uris.size)) }
+            first.localUriOr(uris.first())
+        }
+    }
+
+    /** Si no se pudo copiar a recientes, la foto se abre igual desde su Uri original. */
+    private fun ImageResult<RecentImage>.localUriOr(original: Uri): Uri =
+        (this as? ImageResult.Success)?.value?.uri ?: original
+
+    private suspend fun showRecents(recents: List<RecentImage>) {
+        recentThumbnails.keys.retainAll(recents.map { it.id }.toSet())
+        fun publishRecents() = _uiState.update { state ->
+            state.copy(recents = recents.map { RecentUi(it.id, recentThumbnails[it.id]) })
+        }
+        publishRecents()
+        for (recent in recents.filter { it.id !in recentThumbnails }) {
+            val thumb = recentImages.thumbnail(recent.id)
+            if (thumb is ImageResult.Success) {
+                recentThumbnails[recent.id] = thumb.value.asImageBitmap()
+                publishRecents()
+            }
         }
     }
 
@@ -425,11 +503,21 @@ class EditorViewModel @Inject constructor(
 
     private fun publish(frame: Frame) {
         current = frame
+        val previous = history.lastOrNull()
+        val previousImage = previous?.bitmap?.asImageBitmap()
+        // Si el original es el paso anterior se reusa la misma instancia: la UI ve que no hay dos opciones
+        val originalImage = when (val o = original) {
+            null, frame -> null
+            previous -> previousImage
+            else -> o.bitmap.asImageBitmap()
+        }
         _uiState.update {
             it.copy(
                 image = frame.bitmap.asImageBitmap(),
                 hasTransparency = frame.hasTransparency,
                 canUndo = history.isNotEmpty(),
+                previousImage = previousImage,
+                originalImage = originalImage,
                 mode = EditorMode.Idle,
                 adjustments = Adjustments(),
                 cropRect = NormalizedRect.FULL,

@@ -47,5 +47,16 @@
     <string name="editor_msg_oom">La imagen es demasiado grande para la memoria disponible</string>
     <string name="editor_msg_ai_done">%1$s: listo en %2$d ms (%3$s)</string>
     <string name="editor_msg_ai_failed">La herramienta de IA falló: %1$s</string>
+    <string name="editor_msg_shared">Llegaron %1$d fotos: se abrió la primera y las demás están en Recientes</string>
+    <string name="editor_compare">Comparar antes y después</string>
+    <string name="editor_compare_before">Antes</string>
+    <string name="editor_compare_after">Después</string>
+    <string name="editor_compare_with">Comparar con</string>
+    <string name="editor_compare_previous">Paso anterior</string>
+    <string name="editor_compare_original">Original</string>
+    <string name="editor_recents">Recientes</string>
+    <string name="editor_recents_hint">Toca para abrir · mantén presionada para quitarla</string>
+    <string name="editor_recents_clear">Vaciar</string>
+    <string name="editor_recent_description">Foto reciente</string>
     <string name="editor_image_description">Imagen en edición</string>
 </resources>

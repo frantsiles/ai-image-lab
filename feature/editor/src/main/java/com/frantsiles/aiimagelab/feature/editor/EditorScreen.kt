@@ -22,7 +22,9 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoFixNormal
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -36,8 +38,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -51,7 +55,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -102,6 +109,7 @@ internal fun EditorScreen(
     val openPicker = {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
+    var showRecents by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = state.message?.let { messageText(it) }
     LaunchedEffect(state.message) {
@@ -117,6 +125,18 @@ internal fun EditorScreen(
                 title = { Text(stringResource(R.string.editor_title)) },
                 actions = {
                     ToolbarIcon(Icons.Default.AddPhotoAlternate, R.string.editor_open, !state.isBusy, openPicker)
+                    if (state.hasImage && state.recents.isNotEmpty()) {
+                        ToolbarIcon(Icons.Default.History, R.string.editor_recents, !state.isBusy) {
+                            showRecents = true
+                        }
+                    }
+                    if (state.hasImage) {
+                        CompareToggle(
+                            checked = state.comparing,
+                            enabled = state.compareReference != null || state.comparing,
+                            onCheckedChange = { onIntent(EditorIntent.SetComparing(it)) },
+                        )
+                    }
                     ToolbarIcon(Icons.AutoMirrored.Filled.Undo, R.string.editor_undo, state.canUndo && !state.isBusy) {
                         onIntent(EditorIntent.Undo)
                     }
@@ -134,10 +154,11 @@ internal fun EditorScreen(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.comparing && state.canChooseCompareTarget) CompareTargetRow(state.compareTarget, onIntent)
             Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 val image = state.image
                 if (image == null) {
-                    EmptyState(onOpen = openPicker)
+                    EmptyState(state = state, onIntent = onIntent, onOpen = openPicker)
                 } else {
                     EditableImage(
                         image = state.candidatePreview ?: image,
@@ -149,10 +170,60 @@ internal fun EditorScreen(
                         smartMask = state.smartMask.takeIf { state.mode == EditorMode.Erase },
                         brushSize = state.brushSize,
                         onStrokeFinished = { onIntent(EditorIntent.AddStroke(it)) },
+                        compareBefore = state.compareBefore,
                     )
                 }
             }
         }
+    }
+    if (showRecents) RecentsSheet(state, onIntent, onDismiss = { showRecents = false })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecentsSheet(state: EditorUiState, onIntent: (EditorIntent) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        RecentsSheetContent(
+            recents = state.recents,
+            enabled = !state.isBusy,
+            onOpen = {
+                onIntent(EditorIntent.OpenRecent(it))
+                onDismiss()
+            },
+            onRemove = { onIntent(EditorIntent.RemoveRecent(it)) },
+            onClear = {
+                onIntent(EditorIntent.ClearRecents)
+                onDismiss()
+            },
+        )
+    }
+}
+
+@Composable
+private fun CompareToggle(checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    IconToggleButton(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) {
+        Icon(Icons.Default.Compare, contentDescription = stringResource(R.string.editor_compare))
+    }
+}
+
+@Composable
+private fun CompareTargetRow(target: CompareTarget, onIntent: (EditorIntent) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.editor_compare_with), style = MaterialTheme.typography.labelLarge)
+        FilterChip(
+            selected = target == CompareTarget.PREVIOUS,
+            onClick = { onIntent(EditorIntent.SetCompareTarget(CompareTarget.PREVIOUS)) },
+            label = { Text(stringResource(R.string.editor_compare_previous)) },
+        )
+        FilterChip(
+            selected = target == CompareTarget.ORIGINAL,
+            onClick = { onIntent(EditorIntent.SetCompareTarget(CompareTarget.ORIGINAL)) },
+            label = { Text(stringResource(R.string.editor_compare_original)) },
+        )
     }
 }
 
@@ -164,10 +235,28 @@ private fun ToolbarIcon(icon: ImageVector, labelRes: Int, enabled: Boolean, onCl
 }
 
 @Composable
-private fun EmptyState(onOpen: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun EmptyState(state: EditorUiState, onIntent: (EditorIntent) -> Unit, onOpen: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // Sin recientes el botón queda centrado; con recientes sube y deja la cuadrícula debajo
+        if (state.recents.isEmpty()) Spacer(Modifier.weight(1f))
         Text(stringResource(R.string.editor_empty), style = MaterialTheme.typography.bodyLarge)
-        Button(onClick = onOpen) { Text(stringResource(R.string.editor_open)) }
+        Button(onClick = onOpen, enabled = !state.isBusy) { Text(stringResource(R.string.editor_open)) }
+        if (state.recents.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            RecentsSection(
+                recents = state.recents,
+                enabled = !state.isBusy,
+                onOpen = { onIntent(EditorIntent.OpenRecent(it)) },
+                onRemove = { onIntent(EditorIntent.RemoveRecent(it)) },
+                onClear = { onIntent(EditorIntent.ClearRecents) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -186,6 +275,7 @@ private fun EditableImage(
     smartMask: ImageBitmap?,
     brushSize: Float,
     onStrokeFinished: (MaskStroke) -> Unit,
+    compareBefore: ImageBitmap?,
 ) {
     // La vista previa usa la misma matriz que el render final, aplicada en GPU por Compose
     val colorFilter = remember(adjustments) {
@@ -209,6 +299,9 @@ private fun EditableImage(
                 contentScale = ContentScale.FillBounds,
                 colorFilter = colorFilter,
             )
+            if (compareBefore != null) {
+                BeforeAfterOverlay(before = compareBefore, modifier = Modifier.fillMaxSize())
+            }
             if (cropRect != null) {
                 CropOverlay(rect = cropRect, onRectChange = onCropChange, modifier = Modifier.fillMaxSize())
             }
@@ -501,6 +594,7 @@ private fun messageText(message: EditorMessage): String = when (message) {
         message.durationMs,
         message.backend.name,
     )
+    is EditorMessage.SharedReceived -> stringResource(R.string.editor_msg_shared, message.count)
     is EditorMessage.AiFailed -> stringResource(R.string.editor_msg_ai_failed, message.reason)
     is EditorMessage.MaskRefined ->
         stringResource(R.string.editor_msg_mask_refined, message.hint, (message.iou * PERCENT).toInt())

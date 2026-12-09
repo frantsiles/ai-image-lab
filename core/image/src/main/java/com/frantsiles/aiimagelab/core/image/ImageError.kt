@@ -4,6 +4,8 @@ package com.frantsiles.aiimagelab.core.image
 sealed interface ImageError {
     data class DecodeFailed(val cause: Throwable) : ImageError
     data class SaveFailed(val cause: Throwable) : ImageError
+    /** No se pudo copiar la foto al almacenamiento de la app (recientes). */
+    data class StorageFailed(val cause: Throwable) : ImageError
     data object OutOfMemory : ImageError
 }
 
