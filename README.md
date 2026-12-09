@@ -70,9 +70,9 @@ Rehace las caras deformes o borrosas (típicas de las imágenes generadas) y dej
    ```
 
 2. En el editor, abre el panel **IA** y toca **Corregir rostros**. Encuentra todas las caras de la
-   imagen y corrige cada una.
+   imagen y corrige cada una; una segunda pasada vuelve a dibujar los ojos para que queden parejos.
 
-Tarda alrededor de 1 s en GPU (Note 20 y Honor 90) y 13 a 17 s en CPU. Con caras muy chicas conviene
+Tarda unos 2 s en GPU (Note 20 y Honor 90) y 26 a 34 s en CPU. Con caras muy chicas conviene
 primero **Mejorar resolución ×4**. Detalle en la [ADR 0011](docs/adr/0011-corregir-rostros-con-gfpgan.md).
 
 ## Abrir fotos rápido

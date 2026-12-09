@@ -154,7 +154,8 @@ internal class FaceRestorationTool(
             chw[plane + i] = ((p shr 8) and CHANNEL_MASK) / HALF_RANGE - 1f
             chw[2 * plane + i] = (p and CHANNEL_MASK) / HALF_RANGE - 1f
         }
-        val restored = session.run(chw)
+        var restored = session.run(chw)
+        if (config.eyePass) restored = refineEyes(session, restored, toAligned, face)
         for (i in 0 until plane) {
             val alpha = (pasteMask[i] * config.strength * CHANNEL_MASK).roundToInt().coerceIn(0, CHANNEL_MASK)
             pixels[i] = (alpha shl ALPHA_SHIFT) or
@@ -168,6 +169,36 @@ internal class FaceRestorationTool(
         val back = Matrix().apply { setValues(toAligned.inverse().toMatrixValues()) }
         Canvas(output).drawBitmap(aligned, back, Paint(Paint.FILTER_BITMAP_FLAG))
         aligned.recycle()
+    }
+
+    /**
+     * Segunda pasada: desenfoca la cara ya restaurada y la pasa otra vez por GFPGAN, que la rearma y dibuja
+     * los ojos de nuevo. De esa pasada solo se toma la zona de los ojos. Ver [EyeRefinement].
+     */
+    private fun refineEyes(
+        session: LiteRtModelRunner.Session,
+        first: FloatArray,
+        toAligned: Similarity,
+        face: DetectedFace,
+    ): FloatArray {
+        val size = config.faceSize
+        val template = FaceTemplate.ffhq(size)
+        val eyeDistance = template[2] - template[0]
+        // Los ojos donde quedaron tras alinear (en una cara deforme no caen justo en la plantilla)
+        val eyes = FloatArray(4) { i ->
+            val x = face.landmarks[i - i % 2]
+            val y = face.landmarks[i - i % 2 + 1]
+            if (i % 2 == 0) toAligned.mapX(x, y) else toAligned.mapY(x, y)
+        }
+        val mask = EyeRefinement.eyeMask(
+            size, eyes,
+            radiusX = config.eyeRadiusX * eyeDistance,
+            radiusY = config.eyeRadiusY * eyeDistance,
+            feather = config.eyeFeather * eyeDistance,
+        )
+        val blurred = EyeRefinement.blur(first, size, (config.eyeBlurRadius * eyeDistance).roundToInt().coerceAtLeast(1))
+        val second = session.run(blurred)
+        return EyeRefinement.blend(first, second, mask)
     }
 
     /**

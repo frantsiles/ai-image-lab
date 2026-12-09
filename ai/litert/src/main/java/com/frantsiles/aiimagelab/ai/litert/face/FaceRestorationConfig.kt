@@ -11,6 +11,13 @@ package com.frantsiles.aiimagelab.ai.litert.face
  * @property strength 1 = el rostro restaurado tal cual; menos mezcla con el original.
  * @property minSamplingScale si alinear exige reducir la cara más que esto, antes se reduce a la mitad
  *   las veces necesarias: el filtrado bilineal solo, al reducir mucho, deja bordes dentados.
+ * @property eyePass segunda pasada que vuelve a dibujar los ojos (ver [EyeRefinement]); cuesta otra
+ *   ejecución de GFPGAN por cara.
+ * @property eyeRadiusX semieje horizontal de la zona de cada ojo, como fracción de la distancia entre ojos.
+ * @property eyeRadiusY semieje vertical, en la misma unidad.
+ * @property eyeFeather ancho del borde difuminado de esa zona, en la misma unidad.
+ * @property eyeBlurRadius radio del desenfoque de la cara antes de la segunda pasada, en la misma unidad.
+ *   Más radio, más se apoya el modelo en lo aprendido y menos en la forma original.
  */
 internal data class FaceRestorationConfig(
     val modelDir: String = "models/gfpgan-v1.4",
@@ -24,4 +31,9 @@ internal data class FaceRestorationConfig(
     val featherFraction: Float = 0.1f,
     val strength: Float = 1f,
     val minSamplingScale: Float = 0.5f,
+    val eyePass: Boolean = true,
+    val eyeRadiusX: Float = 0.35f,
+    val eyeRadiusY: Float = 0.22f,
+    val eyeFeather: Float = 0.12f,
+    val eyeBlurRadius: Float = 0.08f,
 )
