@@ -29,7 +29,19 @@ internal class TestImageFactory @Inject constructor() {
         return bitmap
     }
 
+    /**
+     * Máscara de prueba para herramientas que la requieren: un círculo centrado
+     * cuyo diámetro es un tercio del lado (alfa 255 dentro, 0 fuera).
+     */
+    fun createMask(size: Int): Bitmap {
+        val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val s = size.toFloat()
+        Canvas(mask).drawCircle(s / 2, s / 2, s / MASK_RADIUS_DIVISOR, Paint(Paint.ANTI_ALIAS_FLAG))
+        return mask
+    }
+
     private companion object {
+        const val MASK_RADIUS_DIVISOR = 6f
         val GRADIENT_COLORS = intArrayOf(
             Color.rgb(0x1E, 0x3A, 0x8A),
             Color.rgb(0xDB, 0x27, 0x77),

@@ -1,6 +1,7 @@
 package com.frantsiles.aiimagelab.core.ai
 
 import android.graphics.Bitmap
+import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
 
 /** Dónde corre la inferencia. Permite comparar el mismo modelo en distintos backends. */
 enum class InferenceBackend { CPU, GPU, NPU }
@@ -13,6 +14,8 @@ enum class ToolTask {
     BACKGROUND_REMOVAL,
     /** Aumenta la resolución (superresolución); la salida es más grande que la entrada. */
     SUPER_RESOLUTION,
+    /** Borra lo marcado en la máscara y rellena el hueco (inpainting). Requiere máscara. */
+    INPAINTING,
 }
 
 /**
@@ -28,21 +31,32 @@ interface ImageTool {
     val id: String
     val displayName: String
     val description: String
+
+    /** Nombre corto del modelo, para elegir entre varias herramientas de la misma tarea (p. ej. "LaMa"). */
+    val modelName: String get() = displayName
     val backend: InferenceBackend
     val task: ToolTask
     /** Nombre del runtime para mostrar en el laboratorio, p. ej. "LiteRT 1.x". */
     val runtime: String
 
     /**
-     * Lado de la imagen de prueba del laboratorio para esta herramienta, o null para usar el general.
-     * Sirve para herramientas caras (p. ej. superresolución ×4) cuya medición a 1024 px tardaría minutos.
+     * Medición del laboratorio para esta herramienta a partir de la general. Las herramientas caras
+     * la ajustan (menos corridas, imagen más pequeña) para que medir no tarde minutos.
      */
-    val benchmarkInputSize: Int? get() = null
+    fun benchmarkConfig(default: BenchmarkConfig): BenchmarkConfig = default
+
+    /** true si [process] necesita una máscara (p. ej. borrar objetos). */
+    val requiresMask: Boolean get() = false
 
     suspend fun prepare(): ToolResult<Unit>
 
-    /** Procesa [input] sin modificarlo y devuelve una imagen nueva. */
-    suspend fun process(input: Bitmap): ToolResult<Bitmap>
+    /**
+     * Procesa [input] sin modificarlo y devuelve una imagen nueva.
+     *
+     * @param mask del mismo tamaño que [input]; los píxeles con alfa > 0 marcan la zona a procesar.
+     *   Solo la usan las herramientas con [requiresMask].
+     */
+    suspend fun process(input: Bitmap, mask: Bitmap? = null): ToolResult<Bitmap>
 
     suspend fun release()
 }
@@ -55,6 +69,8 @@ sealed interface ToolError {
     data object OutOfMemory : ToolError
     /** La entrada supera lo que la herramienta acepta (p. ej. la salida ×4 no cabría en memoria). */
     data class InputTooLarge(val maxInputDimension: Int) : ToolError
+    /** La herramienta necesita una máscara y no se pasó, o está vacía. */
+    data object MaskRequired : ToolError
     data class Failed(val cause: Throwable) : ToolError
 }
 
@@ -63,6 +79,7 @@ fun ToolError.describe(): String = when (this) {
     is ToolError.ModelNotFound -> "Modelo no encontrado: $modelName"
     is ToolError.BackendUnavailable -> "$backend no disponible: $reason"
     is ToolError.OutOfMemory -> "Sin memoria suficiente"
+    is ToolError.MaskRequired -> "marca primero la zona a borrar"
     is ToolError.InputTooLarge -> "la imagen supera $maxInputDimension px por lado; recórtala o redúcela primero"
     is ToolError.Failed -> cause.message ?: cause.javaClass.simpleName
 }

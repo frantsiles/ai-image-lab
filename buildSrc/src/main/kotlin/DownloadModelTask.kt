@@ -6,6 +6,7 @@ import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import java.net.URI
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /**
@@ -14,6 +15,8 @@ import java.util.zip.ZipInputStream
  * ya existe, Gradle da la tarea por actualizada y no vuelve a descargar.
  *
  * Si [zipEntry] está definido, la URL apunta a un .zip y se extrae solo esa entrada.
+ * Si [sha256] está definido, se verifica el archivo final y la tarea falla si no coincide
+ * (recomendado para modelos publicados por terceros, que pueden cambiar sin aviso).
  */
 abstract class DownloadModelTask : DefaultTask() {
     @get:Input
@@ -26,6 +29,10 @@ abstract class DownloadModelTask : DefaultTask() {
     @get:Optional
     abstract val zipEntry: Property<String>
 
+    @get:Input
+    @get:Optional
+    abstract val sha256: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -36,15 +43,37 @@ abstract class DownloadModelTask : DefaultTask() {
         URI(url.get()).toURL().openStream().use { input ->
             if (!zipEntry.isPresent) {
                 target.outputStream().use { input.copyTo(it) }
-                return
-            }
-            val wanted = zipEntry.get()
-            ZipInputStream(input).use { zip ->
-                generateSequence { zip.nextEntry }
-                    .firstOrNull { it.name == wanted }
-                    ?: error("No se encontró '$wanted' dentro de ${url.get()}")
-                target.outputStream().use { zip.copyTo(it) }
+            } else {
+                val wanted = zipEntry.get()
+                ZipInputStream(input).use { zip ->
+                    generateSequence { zip.nextEntry }
+                        .firstOrNull { it.name == wanted }
+                        ?: error("No se encontró '$wanted' dentro de ${url.get()}")
+                    target.outputStream().use { zip.copyTo(it) }
+                }
             }
         }
+        if (sha256.isPresent) verify(target)
+    }
+
+    private fun verify(file: java.io.File) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actual.equals(sha256.get(), ignoreCase = true)) {
+            file.delete()
+            error("SHA-256 de ${fileName.get()} no coincide: esperado ${sha256.get()}, obtenido $actual")
+        }
+    }
+
+    private companion object {
+        const val BUFFER_SIZE = 1 shl 16
     }
 }

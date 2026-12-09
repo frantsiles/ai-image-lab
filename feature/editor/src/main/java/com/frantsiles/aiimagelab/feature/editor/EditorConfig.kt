@@ -8,6 +8,9 @@ import com.frantsiles.aiimagelab.core.ai.InferenceBackend
  * @property exportNamePrefix prefijo del nombre del archivo exportado.
  * @property backendPreference orden en que el editor prueba los backends de una herramienta de IA;
  *   si uno no está disponible en el equipo, pasa al siguiente.
+ * @property eraseModelPreference orden de los modelos de borrar objetos en el selector; el primero
+ *   es el predeterminado. LaMa va primero: en GPU tarda menos de 1 s y rellena mucho mejor los
+ *   huecos grandes (ver ADR 0005). Los modelos que no aparecen van al final.
  */
 data class EditorConfig(
     val maxUndoSteps: Int = 5,
@@ -17,4 +20,5 @@ data class EditorConfig(
         InferenceBackend.GPU,
         InferenceBackend.CPU,
     ),
+    val eraseModelPreference: List<String> = listOf("LaMa", "MI-GAN"),
 )

@@ -12,14 +12,8 @@ import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.ToolTask
+import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
 import com.frantsiles.aiimagelab.core.image.TilePlanner
-import com.google.ai.edge.litert.Accelerator
-import com.google.ai.edge.litert.CompiledModel
-import com.google.ai.edge.litert.Environment
-import com.google.ai.edge.litert.TensorBuffer
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.withContext
-import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -28,80 +22,34 @@ import kotlin.math.roundToInt
  * El modelo tiene entrada fija de 128x128, así que la imagen se procesa por teselas solapadas.
  */
 internal class LiteRtSuperResolutionTool(
-    private val context: Context,
+    context: Context,
     private val config: SuperResolutionConfig,
     override val backend: InferenceBackend,
 ) : ImageTool {
 
     override val id = "super-resolution.real-esrgan.litert.${backend.name.lowercase()}"
     override val displayName = "Mejorar resolución ×${config.scale}"
+    override val modelName = "Real-ESRGAN x4v3"
     override val description = "Real-ESRGAN General x4v3. Multiplica por ${config.scale} el ancho y el alto " +
         "y reconstruye detalle. Acepta hasta ${config.maxInputDimension} px por lado."
     override val runtime = "LiteRT ${BuildConfig.LITERT_VERSION}"
     override val task = ToolTask.SUPER_RESOLUTION
-    override val benchmarkInputSize = config.benchmarkInputSize
+    override fun benchmarkConfig(default: BenchmarkConfig) = default.copy(inputSize = config.benchmarkInputSize)
 
-    /** Un hilo propio: el acelerador GPU queda atado al hilo que creó el modelo. */
-    private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "litert-$id") }
-        .asCoroutineDispatcher()
+    private val runner = LiteRtModelRunner(context, config.modelAssetPath, backend, "litert-$id")
 
-    private var session: Session? = null
+    override suspend fun prepare(): ToolResult<Unit> = runner.prepare()
 
-    /** Recursos nativos de una carga del modelo; se crean y liberan juntos. */
-    private class Session(
-        val environment: Environment,
-        val model: CompiledModel,
-        val inputs: List<TensorBuffer>,
-        val outputs: List<TensorBuffer>,
-    ) {
-        fun close() {
-            inputs.forEach { it.close() }
-            outputs.forEach { it.close() }
-            model.close()
-            environment.close()
-        }
-    }
-
-    override suspend fun prepare(): ToolResult<Unit> = withContext(dispatcher) {
-        if (session != null) return@withContext ToolResult.Success(Unit)
-        var environment: Environment? = null
-        try {
-            environment = Environment.create()
-            // Sin respaldo automático a CPU: si el GPU no puede, mejor saberlo que medir otra cosa
-            val options = CompiledModel.Options(backend.toAccelerator()).disableAutoFallbackToCpu()
-            val model = CompiledModel.create(context.assets, config.modelAssetPath, options, environment)
-            session = Session(environment, model, model.createInputBuffers(), model.createOutputBuffers())
-            ToolResult.Success(Unit)
-        } catch (e: Exception) {
-            environment?.close()
-            ToolResult.Failure(
-                if (backend == InferenceBackend.CPU) ToolError.Failed(e)
-                else ToolError.BackendUnavailable(backend, e.message ?: e.javaClass.simpleName),
-            )
-        }
-    }
-
-    override suspend fun process(input: Bitmap): ToolResult<Bitmap> = withContext(dispatcher) {
-        val current = session
-            ?: return@withContext ToolResult.Failure(ToolError.Failed(IllegalStateException("Falta llamar a prepare()")))
+    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> {
         if (max(input.width, input.height) > config.maxInputDimension) {
-            return@withContext ToolResult.Failure(ToolError.InputTooLarge(config.maxInputDimension))
+            return ToolResult.Failure(ToolError.InputTooLarge(config.maxInputDimension))
         }
-        try {
-            ToolResult.Success(upscale(current, input))
-        } catch (e: OutOfMemoryError) {
-            ToolResult.Failure(ToolError.OutOfMemory)
-        } catch (e: Exception) {
-            ToolResult.Failure(ToolError.Failed(e))
-        }
+        return runner.withSession { session -> ToolResult.Success(upscale(session, input)) }
     }
 
-    override suspend fun release() = withContext(dispatcher) {
-        session?.close()
-        session = null
-    }
+    override suspend fun release() = runner.release()
 
-    private fun upscale(session: Session, input: Bitmap): Bitmap {
+    private fun upscale(session: LiteRtModelRunner.Session, input: Bitmap): Bitmap {
         val tile = config.tileSize
         val scale = config.scale
         val outTile = tile * scale
@@ -131,9 +79,7 @@ internal class LiteRtSuperResolutionTool(
                         tileInput[i++] = (pixel and CHANNEL_MASK) / CHANNEL_MAX
                     }
                 }
-                session.inputs[0].writeFloat(tileInput)
-                session.model.run(session.inputs, session.outputs)
-                val result = session.outputs[0].readFloat()
+                val result = session.run(tileInput)
 
                 var o = 0
                 for (p in tileOutput.indices) {
@@ -168,12 +114,6 @@ internal class LiteRtSuperResolutionTool(
     }
 
     private fun toChannel(value: Float): Int = (value * CHANNEL_MAX).roundToInt().coerceIn(0, CHANNEL_MASK)
-
-    private fun InferenceBackend.toAccelerator(): Accelerator = when (this) {
-        InferenceBackend.CPU -> Accelerator.CPU
-        InferenceBackend.GPU -> Accelerator.GPU
-        InferenceBackend.NPU -> Accelerator.NPU
-    }
 
     private companion object {
         const val CHANNELS = 3

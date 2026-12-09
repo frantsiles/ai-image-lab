@@ -55,20 +55,22 @@ class LabViewModel @Inject internal constructor(
         val tool = registry.find(toolId) ?: return
         setStatus(toolId, ToolStatus.Running)
         viewModelScope.launch {
-            val status = withContext(processingDispatcher) { measure(tool, config) }
+            val status = withContext(processingDispatcher) { measure(tool, tool.benchmarkConfig(config)) }
             setStatus(toolId, status)
             _uiState.update { it.copy(device = deviceInfoProvider.current()) }
         }
     }
 
     private suspend fun measure(tool: ImageTool, config: BenchmarkConfig): ToolStatus {
-        val input = testImages.create(tool.benchmarkInputSize ?: config.inputSize)
+        val size = config.inputSize
+        val input = testImages.create(size)
+        val mask = if (tool.requiresMask) testImages.createMask(size) else null
         return try {
             (tool.prepare() as? ToolResult.Failure)?.let { return ToolStatus.Failed(it.error.describe()) }
             var lastOutput: Bitmap? = null
             var failure: ToolError? = null
             val stats = runner.measure(config) {
-                when (val result = tool.process(input)) {
+                when (val result = tool.process(input, mask)) {
                     is ToolResult.Success -> lastOutput = result.value
                     is ToolResult.Failure -> failure = result.error
                 }
@@ -86,6 +88,9 @@ class LabViewModel @Inject internal constructor(
         state.copy(tools = state.tools.map { if (it.id == toolId) it.copy(status = status) else it })
     }
 
-    private fun ImageTool.toUi() = ToolUi(id, displayName, description, backend, runtime, benchmarkInputSize)
+    private fun ImageTool.toUi() = ToolUi(
+        id, displayName, description, backend, runtime,
+        benchmark = benchmarkConfig(config).takeIf { it != config },
+    )
 
 }

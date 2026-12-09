@@ -34,9 +34,27 @@ val downloadRealEsrgan = tasks.register<DownloadModelTask>("downloadRealEsrgan")
     outputDir = layout.buildDirectory.dir("generated/models/real_esrgan")
 }
 
+// MI-GAN 512 Places2 (Picsart AI Research, MIT) convertido a LiteRT por litert-community. Ver models/README.md
+val downloadMiGan = tasks.register<DownloadModelTask>("downloadMiGan") {
+    url = "https://huggingface.co/litert-community/MI-GAN-512-Places2-LiteRT/resolve/main/migan_fp16.tflite"
+    fileName = "migan_fp16.tflite"
+    outputDir = layout.buildDirectory.dir("generated/models/migan")
+}
+
+// big-LaMa (Places2, Apache-2.0) con el grafo reescrito para GPU, publicado por un tercero:
+// por eso se verifica el SHA-256 que declara su ficha. Ver models/README.md y ADR 0005
+val downloadBigLama = tasks.register<DownloadModelTask>("downloadBigLama") {
+    url = "https://huggingface.co/AtlasPilotPuppy1/big-lama-gpu-litert/resolve/main/big_lama_gpu_fp16.tflite"
+    fileName = "big_lama_gpu_fp16.tflite"
+    sha256 = "0c53e57d59e983ac496e2e88dcecb6eaec089ef9399906c0e5e4a7f7d38f0c77"
+    outputDir = layout.buildDirectory.dir("generated/models/big_lama")
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(downloadRealEsrgan, DownloadModelTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadMiGan, DownloadModelTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadBigLama, DownloadModelTask::outputDir)
     }
 }
 

@@ -11,9 +11,17 @@
     <string name="editor_tool_rotate">Rotar</string>
     <string name="editor_tool_flip">Voltear</string>
     <string name="editor_tool_ai">IA</string>
+    <string name="editor_ai_inpainting">Borrar objetos</string>
     <string name="editor_ai_remove_bg">Quitar fondo</string>
     <string name="editor_ai_super_resolution">Mejorar resolución ×4</string>
     <string name="editor_close">Cerrar</string>
+    <string name="editor_backend">Backend</string>
+    <string name="editor_model">Modelo</string>
+    <string name="editor_backend_auto">Auto</string>
+    <string name="editor_erase_hint">Pinta sobre lo que quieras borrar</string>
+    <string name="editor_brush_size">Tamaño del pincel</string>
+    <string name="editor_undo_stroke">Deshacer trazo</string>
+    <string name="editor_erase_apply">Borrar</string>
     <string name="editor_apply">Aplicar</string>
     <string name="editor_cancel">Cancelar</string>
     <string name="editor_reset">Restablecer</string>

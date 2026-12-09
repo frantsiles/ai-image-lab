@@ -3,6 +3,7 @@ package com.frantsiles.aiimagelab.ai.litert
 import android.content.Context
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
+import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,12 +16,30 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 internal object LiteRtModule {
 
-    /** Backends que se registran. NPU queda fuera: ver ADR 0002 y 0003. */
+    /** Backends que se registran. NPU queda fuera: ver ADR 0002 a 0005. */
     private val BACKENDS = listOf(InferenceBackend.GPU, InferenceBackend.CPU)
 
     @Provides
     @Singleton
     fun provideSuperResolutionConfig(): SuperResolutionConfig = SuperResolutionConfig()
+
+    @Provides
+    @Singleton
+    fun provideInpaintingConfig(): InpaintingConfig = InpaintingConfig()
+
+    @Provides
+    @Singleton
+    @ElementsIntoSet
+    fun provideInpaintingTools(
+        @ApplicationContext context: Context,
+        processor: ImageProcessor,
+        config: InpaintingConfig,
+    ): Set<ImageTool> = BACKENDS.flatMapTo(LinkedHashSet()) { backend ->
+        listOf(
+            InpaintingTool(context, processor, config, MiGanModel, backend),
+            InpaintingTool(context, processor, config, BigLamaModel, backend, slow = true),
+        )
+    }
 
     @Provides
     @Singleton

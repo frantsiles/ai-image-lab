@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Flip
@@ -32,6 +33,7 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,8 +69,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
+import com.frantsiles.aiimagelab.core.image.MaskStroke
 import com.frantsiles.aiimagelab.core.image.ColorMatrixFactory
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
 import kotlin.math.min
@@ -139,6 +143,9 @@ internal fun EditorScreen(
                         cropRect = state.cropRect.takeIf { state.mode == EditorMode.Crop },
                         showCheckerboard = state.hasTransparency,
                         onCropChange = { onIntent(EditorIntent.ChangeCrop(it)) },
+                        eraseStrokes = state.strokes.takeIf { state.mode == EditorMode.Erase },
+                        brushSize = state.brushSize,
+                        onStrokeFinished = { onIntent(EditorIntent.AddStroke(it)) },
                     )
                 }
             }
@@ -172,6 +179,9 @@ private fun EditableImage(
     cropRect: NormalizedRect?,
     showCheckerboard: Boolean,
     onCropChange: (NormalizedRect) -> Unit,
+    eraseStrokes: List<MaskStroke>?,
+    brushSize: Float,
+    onStrokeFinished: (MaskStroke) -> Unit,
 ) {
     // La vista previa usa la misma matriz que el render final, aplicada en GPU por Compose
     val colorFilter = remember(adjustments) {
@@ -197,6 +207,14 @@ private fun EditableImage(
             )
             if (cropRect != null) {
                 CropOverlay(rect = cropRect, onRectChange = onCropChange, modifier = Modifier.fillMaxSize())
+            }
+            if (eraseStrokes != null) {
+                MaskOverlay(
+                    strokes = eraseStrokes,
+                    brushSize = brushSize,
+                    onStrokeFinished = onStrokeFinished,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
@@ -227,6 +245,7 @@ private fun EditorBottomBar(state: EditorUiState, onIntent: (EditorIntent) -> Un
         }
         EditorMode.Adjust -> AdjustPanel(state, onIntent)
         EditorMode.Ai -> AiPanel(state, onIntent)
+        EditorMode.Erase -> ErasePanel(state, onIntent)
         EditorMode.Crop -> ConfirmBar(
             busy = state.isBusy,
             onCancel = { onIntent(EditorIntent.CancelMode) },
@@ -294,6 +313,7 @@ private fun AiPanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            BackendSelector(state, onIntent)
             state.aiTasks.forEach { task ->
                 FilledTonalButton(
                     onClick = { onIntent(EditorIntent.RunAiTask(task)) },
@@ -312,13 +332,92 @@ private fun AiPanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
     }
 }
 
+/** Pincel para marcar lo que se quiere borrar. */
+@Composable
+private fun ErasePanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
+    val hasStrokes = state.strokes.isNotEmpty()
+    Surface(tonalElevation = 3.dp) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.editor_erase_hint), style = MaterialTheme.typography.bodyMedium)
+            if (state.eraseModels.size > 1) {
+                ChipRow(
+                    label = stringResource(R.string.editor_model),
+                    options = state.eraseModels,
+                    selected = state.eraseModel,
+                    optionLabel = { it.orEmpty() },
+                    enabled = !state.isBusy,
+                    onSelect = { model -> model?.let { onIntent(EditorIntent.SelectEraseModel(it)) } },
+                )
+            }
+            BackendSelector(state, onIntent)
+            LabeledSlider(R.string.editor_brush_size, state.brushSize, EditorUiState.BRUSH_SIZE_RANGE) {
+                onIntent(EditorIntent.ChangeBrushSize(it))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onIntent(EditorIntent.UndoStroke) }, enabled = hasStrokes && !state.isBusy) {
+                    Text(stringResource(R.string.editor_undo_stroke))
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onIntent(EditorIntent.CancelMode) }, enabled = !state.isBusy) {
+                    Text(stringResource(R.string.editor_cancel))
+                }
+                Button(onClick = { onIntent(EditorIntent.ApplyErase) }, enabled = hasStrokes && !state.isBusy) {
+                    Text(stringResource(R.string.editor_erase_apply))
+                }
+            }
+        }
+    }
+}
+
+/** Permite forzar el backend para comparar resultados; "Auto" usa el orden de preferencia. */
+@Composable
+private fun BackendSelector(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
+    if (state.aiBackends.size < 2) return
+    val auto = stringResource(R.string.editor_backend_auto)
+    ChipRow(
+        label = stringResource(R.string.editor_backend),
+        options = listOf(null) + state.aiBackends,
+        selected = state.forcedBackend,
+        optionLabel = { it?.name ?: auto },
+        enabled = !state.isBusy,
+        onSelect = { onIntent(EditorIntent.ForceBackend(it)) },
+    )
+}
+
+/** Fila de chips de selección única con una etiqueta delante. */
+@Composable
+private fun <T> ChipRow(
+    label: String,
+    options: List<T>,
+    selected: T,
+    optionLabel: (T) -> String,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        options.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                enabled = enabled,
+                label = { Text(optionLabel(option)) },
+            )
+        }
+    }
+}
+
 private fun ToolTask.icon(): ImageVector = when (this) {
+    ToolTask.INPAINTING -> Icons.Default.AutoFixNormal
     ToolTask.BACKGROUND_REMOVAL -> Icons.Default.AutoFixHigh
     ToolTask.SUPER_RESOLUTION -> Icons.Default.HighQuality
     ToolTask.REFERENCE -> Icons.Default.Tune
 }
 
 private fun ToolTask.labelRes(): Int = when (this) {
+    ToolTask.INPAINTING -> R.string.editor_ai_inpainting
     ToolTask.BACKGROUND_REMOVAL -> R.string.editor_ai_remove_bg
     ToolTask.SUPER_RESOLUTION -> R.string.editor_ai_super_resolution
     ToolTask.REFERENCE -> R.string.editor_tool_adjust

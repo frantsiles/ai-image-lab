@@ -19,6 +19,7 @@ internal class BaselineColorTool @Inject constructor(
 ) : ImageTool {
     override val id = "baseline.color-matrix.cpu"
     override val displayName = "Referencia: matriz de color"
+    override val modelName = "Matriz de color"
     override val description = "Sin IA. Ajuste de color con Skia en CPU, para tener una línea base."
     override val backend = InferenceBackend.CPU
     override val task = ToolTask.REFERENCE
@@ -26,7 +27,7 @@ internal class BaselineColorTool @Inject constructor(
 
     override suspend fun prepare(): ToolResult<Unit> = ToolResult.Success(Unit)
 
-    override suspend fun process(input: Bitmap): ToolResult<Bitmap> = try {
+    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> = try {
         ToolResult.Success(processor.applyAdjustments(input, REFERENCE_ADJUSTMENTS))
     } catch (e: OutOfMemoryError) {
         ToolResult.Failure(ToolError.OutOfMemory)

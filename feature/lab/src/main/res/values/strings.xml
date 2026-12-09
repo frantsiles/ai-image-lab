@@ -9,7 +9,6 @@
     <string name="lab_running">Midiendo…</string>
     <string name="lab_config">%1$d corridas + %2$d de calentamiento, imagen de %3$d×%3$d px</string>
     <string name="lab_stats">Promedio %1$.1f ms · mediana %2$.1f ms · mín %3$.1f · máx %4$.1f</string>
-    <string name="lab_tool_input_size">Imagen de prueba de %1$d×%1$d px</string>
     <string name="lab_preview_description">Resultado de la última corrida</string>
     <string name="lab_device_soc">SoC</string>
     <string name="lab_device_android">Android</string>

@@ -35,6 +35,7 @@ internal class MediaPipeBackgroundRemovalTool(
 
     override val id = "background-removal.mediapipe.${backend.name.lowercase()}"
     override val displayName = "Quitar fondo (personas)"
+    override val modelName = "Selfie Segmenter"
     override val description = "MediaPipe Selfie Segmenter. Deja a las personas y vuelve transparente el fondo."
     override val runtime = "MediaPipe ${BuildConfig.MEDIAPIPE_VERSION}"
     override val task = ToolTask.BACKGROUND_REMOVAL
@@ -72,7 +73,7 @@ internal class MediaPipeBackgroundRemovalTool(
         }
     }
 
-    override suspend fun process(input: Bitmap): ToolResult<Bitmap> = withContext(dispatcher) {
+    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> = withContext(dispatcher) {
         val current = segmenter
             ?: return@withContext ToolResult.Failure(ToolError.Failed(IllegalStateException("Falta llamar a prepare()")))
         try {
