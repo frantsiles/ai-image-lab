@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
+import com.frantsiles.aiimagelab.core.ai.ToolParams
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.AlphaMatte
@@ -73,7 +74,7 @@ internal class MediaPipeBackgroundRemovalTool(
         }
     }
 
-    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> = withContext(dispatcher) {
+    override suspend fun process(input: Bitmap, mask: Bitmap?, params: ToolParams): ToolResult<Bitmap> = withContext(dispatcher) {
         val current = segmenter
             ?: return@withContext ToolResult.Failure(ToolError.Failed(IllegalStateException("Falta llamar a prepare()")))
         try {

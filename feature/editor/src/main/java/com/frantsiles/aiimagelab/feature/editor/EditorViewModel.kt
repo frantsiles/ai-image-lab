@@ -6,7 +6,11 @@ import android.os.SystemClock
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frantsiles.aiimagelab.ai.orchestration.CandidateEvent
+import com.frantsiles.aiimagelab.ai.orchestration.EraseCandidate
+import com.frantsiles.aiimagelab.ai.orchestration.ObjectRemovalOrchestrator
 import com.frantsiles.aiimagelab.core.ai.ImageTool
+import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
 import com.frantsiles.aiimagelab.core.ai.ToolRegistry
 import com.frantsiles.aiimagelab.core.ai.ToolResult
@@ -19,10 +23,10 @@ import com.frantsiles.aiimagelab.core.image.ImageError
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import com.frantsiles.aiimagelab.core.image.ImageRepository
 import com.frantsiles.aiimagelab.core.image.ImageResult
-import com.frantsiles.aiimagelab.core.image.MaskStroke
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +45,7 @@ class EditorViewModel @Inject constructor(
     private val repository: ImageRepository,
     private val processor: ImageProcessor,
     private val toolRegistry: ToolRegistry,
+    private val orchestrator: ObjectRemovalOrchestrator,
     private val config: EditorConfig,
     @param:DefaultDispatcher private val processingDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -58,6 +63,7 @@ class EditorViewModel @Inject constructor(
                 .sortedBy { config.backendPreference.indexOf(it) },
             eraseModels = eraseModels(),
             eraseModel = eraseModels().firstOrNull(),
+            smartMaskAvailable = orchestrator.hasSmartMask,
         ),
     )
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
@@ -65,6 +71,14 @@ class EditorViewModel @Inject constructor(
     /** Imagen de trabajo. Vive aquí y no en el estado: la UI solo recibe un ImageBitmap. */
     private var current: Frame? = null
     private val history = ArrayDeque<Frame>()
+
+    /** Máscara ajustada al objeto, a la resolución de la foto. */
+    private var smartMask: Bitmap? = null
+
+    /** Candidatos de borrado generados, en el orden del plan (null = pendiente o fallido). */
+    private var candidates: MutableList<EraseCandidate?> = mutableListOf()
+    private var candidatesJob: Job? = null
+    private var previewJob: Job? = null
 
     fun onIntent(intent: EditorIntent) {
         when (intent) {
@@ -80,7 +94,9 @@ class EditorViewModel @Inject constructor(
                 val rect = _uiState.value.cropRect
                 if (rect.isFull) resetMode() else edit { processor.crop(it, rect) }
             }
-            is EditorIntent.CancelMode -> resetMode()
+            is EditorIntent.CancelMode ->
+                // Cancelar los candidatos vuelve al pincel, con los trazos y el ajuste intactos
+                if (_uiState.value.mode == EditorMode.Candidates) closeCandidates() else resetMode()
             is EditorIntent.RotateRight -> edit { processor.rotate(it) }
             is EditorIntent.FlipHorizontal -> edit { processor.flipHorizontal(it) }
             is EditorIntent.RunAiTask -> when (intent.task) {
@@ -88,15 +104,24 @@ class EditorViewModel @Inject constructor(
                 ToolTask.INPAINTING -> _uiState.update { it.copy(mode = EditorMode.Erase) }
                 else -> runAiTask(intent.task)
             }
-            is EditorIntent.AddStroke -> _uiState.update { it.copy(strokes = it.strokes + intent.stroke) }
+            is EditorIntent.AddStroke -> {
+                // Un trazo nuevo invalida el ajuste anterior
+                clearSmartMask()
+                _uiState.update { it.copy(strokes = it.strokes + intent.stroke) }
+            }
             is EditorIntent.ForceBackend -> _uiState.update { it.copy(forcedBackend = intent.backend) }
             is EditorIntent.SelectEraseModel -> _uiState.update { it.copy(eraseModel = intent.model) }
-            is EditorIntent.UndoStroke -> _uiState.update { it.copy(strokes = it.strokes.dropLast(1)) }
-            is EditorIntent.ChangeBrushSize -> _uiState.update { it.copy(brushSize = intent.size) }
-            is EditorIntent.ApplyErase -> {
-                val strokes = _uiState.value.strokes
-                if (strokes.isNotEmpty()) runAiTask(ToolTask.INPAINTING, strokes)
+            is EditorIntent.UndoStroke -> {
+                clearSmartMask()
+                _uiState.update { it.copy(strokes = it.strokes.dropLast(1)) }
             }
+            is EditorIntent.ChangeBrushSize -> _uiState.update { it.copy(brushSize = intent.size) }
+            is EditorIntent.ApplyErase -> applyErase()
+            is EditorIntent.RefineMask -> refineMask()
+            is EditorIntent.ClearSmartMask -> clearSmartMask()
+            is EditorIntent.SetExplore -> _uiState.update { it.copy(exploreCandidates = intent.enabled) }
+            is EditorIntent.SelectCandidate -> selectCandidate(intent.index)
+            is EditorIntent.ApplyCandidate -> applyCandidate()
             is EditorIntent.Undo -> undo()
             is EditorIntent.Save -> save()
             is EditorIntent.MessageShown -> _uiState.update { it.copy(message = null) }
@@ -135,7 +160,7 @@ class EditorViewModel @Inject constructor(
      * Prueba las herramientas de la tarea en orden de preferencia y usa la primera cuyo backend
      * esté disponible. Solo se mide [ImageTool.process]; la carga del modelo ocurre una vez.
      */
-    private fun runAiTask(task: ToolTask, strokes: List<MaskStroke> = emptyList()) {
+    private fun runAiTask(task: ToolTask, mask: Bitmap? = null) {
         val source = current ?: return
         val state = _uiState.value
         val forced = state.forcedBackend
@@ -144,9 +169,6 @@ class EditorViewModel @Inject constructor(
             .filter { forced == null || it.backend == forced }
             .filter { model == null || it.modelName == model }
         runBusy {
-            val mask = if (strokes.isEmpty()) null else withContext(processingDispatcher) {
-                processor.rasterizeMask(source.bitmap.width, source.bitmap.height, strokes)
-            }
             var lastError: ToolError? = null
             for (tool in tools) {
                 val prepared = tool.prepare()
@@ -174,6 +196,172 @@ class EditorViewModel @Inject constructor(
                 else EditorMessage.AiFailed(lastError?.describe() ?: "Sin herramientas disponibles"))
             }
         }
+    }
+
+    /** Backends a probar: el forzado por el usuario o el orden de preferencia de la configuración. */
+    private fun backends(): List<InferenceBackend> =
+        _uiState.value.forcedBackend?.let { listOf(it) } ?: config.backendPreference
+
+    // ---------- Borrar objetos: máscara inteligente y candidatos ----------
+
+    private fun refineMask() {
+        val source = current ?: return
+        val strokes = _uiState.value.strokes
+        if (strokes.isEmpty()) return
+        runBusy {
+            when (val result = orchestrator.smartMask(source.bitmap, strokes, backends())) {
+                is ToolResult.Success -> {
+                    val refined = result.value
+                    smartMask = refined.mask
+                    _uiState.update {
+                        it.copy(
+                            smartMask = refined.mask.asImageBitmap(),
+                            message = EditorMessage.MaskRefined(refined.hint, refined.iou),
+                        )
+                    }
+                }
+                is ToolResult.Failure -> _uiState.update {
+                    it.copy(message = EditorMessage.AiFailed(result.error.describe()))
+                }
+            }
+        }
+    }
+
+    private fun clearSmartMask() {
+        smartMask = null
+        _uiState.update { it.copy(smartMask = null) }
+    }
+
+    /** Usa la máscara ajustada si existe; si no, los trazos tal cual. */
+    private suspend fun eraseMask(source: Frame): Bitmap? {
+        smartMask?.let { return it }
+        val strokes = _uiState.value.strokes
+        if (strokes.isEmpty()) return null
+        return withContext(processingDispatcher) {
+            processor.rasterizeMask(source.bitmap.width, source.bitmap.height, strokes)
+        }
+    }
+
+    private fun applyErase() {
+        val source = current ?: return
+        if (_uiState.value.isBusy) return
+        viewModelScope.launch {
+            val mask = eraseMask(source) ?: return@launch
+            if (_uiState.value.exploreCandidates) startCandidates(source, mask) else runAiTask(ToolTask.INPAINTING, mask)
+        }
+    }
+
+    private fun startCandidates(source: Frame, mask: Bitmap) {
+        val plan = orchestrator.plan
+        candidates = MutableList(plan.size) { null }
+        _uiState.update {
+            it.copy(
+                mode = EditorMode.Candidates,
+                candidates = plan.map { spec -> CandidateUi(spec.label) },
+                selectedCandidate = EditorUiState.NO_SELECTION,
+                candidatePreview = null,
+                candidateProgress = 0 to plan.size,
+                isBusy = true,
+            )
+        }
+        candidatesJob = viewModelScope.launch {
+            try {
+                orchestrator.candidates(source.bitmap, mask, backends()).collect { event -> onCandidateEvent(event) }
+            } finally {
+                _uiState.update { it.copy(isBusy = false, candidateProgress = null) }
+            }
+        }
+    }
+
+    private suspend fun onCandidateEvent(event: CandidateEvent) {
+        when (event) {
+            is CandidateEvent.Started -> Unit
+            is CandidateEvent.Ready -> {
+                val candidate = event.candidate
+                candidates[event.index] = candidate
+                val thumbnail = withContext(processingDispatcher) { thumbnailOf(candidate.patch) }
+                updateCandidate(event.index) {
+                    it.copy(thumbnail = thumbnail.asImageBitmap(), durationMs = candidate.durationMs, backend = candidate.backend)
+                }
+                // El primero que termina se muestra de inmediato
+                if (_uiState.value.selectedCandidate == EditorUiState.NO_SELECTION) selectCandidate(event.index)
+            }
+            is CandidateEvent.Failed -> updateCandidate(event.index) { it.copy(error = event.error.describe()) }
+        }
+    }
+
+    private fun updateCandidate(index: Int, change: (CandidateUi) -> CandidateUi) = _uiState.update { state ->
+        val done = state.candidateProgress?.let { (finished, total) -> finished + 1 to total }
+        state.copy(
+            candidates = state.candidates.mapIndexed { i, c -> if (i == index) change(c) else c },
+            candidateProgress = done,
+        )
+    }
+
+    private fun selectCandidate(index: Int) {
+        val source = current ?: return
+        val candidate = candidates.getOrNull(index) ?: return
+        _uiState.update { it.copy(selectedCandidate = index) }
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            val preview = orchestrator.compose(source.bitmap, candidate)
+            _uiState.update { it.copy(candidatePreview = preview.asImageBitmap()) }
+        }
+    }
+
+    private fun applyCandidate() {
+        val source = current ?: return
+        val index = _uiState.value.selectedCandidate
+        val candidate = candidates.getOrNull(index) ?: return
+        candidatesJob?.cancel()
+        previewJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            try {
+                val ready = candidates.filterNotNull()
+                orchestrator.recordChoice(ready, ready.indexOf(candidate))
+                val result = orchestrator.compose(source.bitmap, candidate)
+                discardCandidates()
+                commit(source, Frame(result, source.hasTransparency))
+                _uiState.update {
+                    it.copy(message = EditorMessage.AiTaskDone(ToolTask.INPAINTING, candidate.durationMs, candidate.backend))
+                }
+            } finally {
+                _uiState.update { it.copy(isBusy = false) }
+            }
+        }
+    }
+
+    /** Sale de la lista de candidatos y vuelve al pincel. */
+    private fun closeCandidates() {
+        candidatesJob?.cancel()
+        previewJob?.cancel()
+        discardCandidates()
+        _uiState.update { it.copy(mode = EditorMode.Erase) }
+    }
+
+    private fun discardCandidates() {
+        candidates.filterNotNull().forEach { it.patch.recycle() }
+        candidates = mutableListOf()
+        _uiState.update {
+            it.copy(
+                candidates = emptyList(),
+                selectedCandidate = EditorUiState.NO_SELECTION,
+                candidatePreview = null,
+                candidateProgress = null,
+            )
+        }
+    }
+
+    private fun thumbnailOf(patch: Bitmap): Bitmap {
+        val scale = THUMBNAIL_SIZE.toFloat() / maxOf(patch.width, patch.height)
+        if (scale >= 1f) return patch
+        return Bitmap.createScaledBitmap(
+            patch,
+            (patch.width * scale).toInt().coerceAtLeast(1),
+            (patch.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
     }
 
     private fun commit(previous: Frame, next: Frame) {
@@ -210,17 +398,26 @@ class EditorViewModel @Inject constructor(
                 adjustments = Adjustments(),
                 cropRect = NormalizedRect.FULL,
                 strokes = emptyList(),
+                smartMask = null,
             )
         }
+        smartMask = null
     }
 
-    private fun resetMode() = _uiState.update {
-        it.copy(
-            mode = EditorMode.Idle,
-            adjustments = Adjustments(),
-            cropRect = NormalizedRect.FULL,
-            strokes = emptyList(),
-        )
+    private fun resetMode() {
+        candidatesJob?.cancel()
+        previewJob?.cancel()
+        discardCandidates()
+        smartMask = null
+        _uiState.update {
+            it.copy(
+                mode = EditorMode.Idle,
+                adjustments = Adjustments(),
+                cropRect = NormalizedRect.FULL,
+                strokes = emptyList(),
+                smartMask = null,
+            )
+        }
     }
 
     private fun showError(error: ImageError, fallback: EditorMessage) = _uiState.update {
@@ -244,6 +441,8 @@ class EditorViewModel @Inject constructor(
     private companion object {
         /** Tareas de IA que ofrece el editor, en el orden en que se muestran. */
         val AI_TASKS = listOf(ToolTask.INPAINTING, ToolTask.BACKGROUND_REMOVAL, ToolTask.SUPER_RESOLUTION)
+        /** Lado máximo de las miniaturas de candidatos, en píxeles. */
+        const val THUMBNAIL_SIZE = 320
         val EXPORT_TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
     }
 }

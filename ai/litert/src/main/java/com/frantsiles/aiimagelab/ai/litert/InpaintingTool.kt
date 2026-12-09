@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
+import com.frantsiles.aiimagelab.core.ai.ToolParams
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
@@ -45,22 +46,28 @@ internal class InpaintingTool(
 
     override suspend fun prepare(): ToolResult<Unit> = runner.prepare()
 
-    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> {
+    override suspend fun process(input: Bitmap, mask: Bitmap?, params: ToolParams): ToolResult<Bitmap> {
         if (mask == null || mask.width != input.width || mask.height != input.height) {
             return ToolResult.Failure(ToolError.MaskRequired)
         }
-        return runner.withSession { session -> inpaint(session, input, mask) }
+        val contextScale = params.contextScale ?: config.contextScale
+        return runner.withSession { session -> inpaint(session, input, mask, contextScale) }
     }
 
     override suspend fun release() = runner.release()
 
-    private fun inpaint(session: LiteRtModelRunner.Session, input: Bitmap, mask: Bitmap): ToolResult<Bitmap> {
+    private fun inpaint(
+        session: LiteRtModelRunner.Session,
+        input: Bitmap,
+        mask: Bitmap,
+        contextScale: Float,
+    ): ToolResult<Bitmap> {
         val maskPixels = IntArray(mask.width * mask.height)
             .also { mask.getPixels(it, 0, mask.width, 0, 0, mask.width, mask.height) }
         val bounds = InpaintRegion.maskBounds(maskPixels, mask.width, mask.height)
             ?: return ToolResult.Failure(ToolError.MaskRequired)
         val region = InpaintRegion.contextRect(
-            bounds, input.width, input.height, config.contextScale, config.minContextSide,
+            bounds, input.width, input.height, contextScale, config.minContextSide,
         )
 
         val size = model.size

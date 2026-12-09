@@ -3,6 +3,7 @@ package com.frantsiles.aiimagelab.ai.mediapipe
 import android.content.Context
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
+import com.frantsiles.aiimagelab.core.ai.MaskRefiner
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
 import dagger.Module
 import dagger.Provides
@@ -25,6 +26,18 @@ internal object MediaPipeModule {
     @Provides
     @Singleton
     fun provideBackgroundRemovalConfig(): BackgroundRemovalConfig = BackgroundRemovalConfig()
+
+    @Provides
+    @Singleton
+    fun provideSmartMaskConfig(): SmartMaskConfig = SmartMaskConfig()
+
+    @Provides
+    @Singleton
+    @ElementsIntoSet
+    fun provideMaskRefiners(
+        @ApplicationContext context: Context,
+        config: SmartMaskConfig,
+    ): Set<MaskRefiner> = BACKENDS.mapTo(LinkedHashSet()) { backend -> MagicTouchMaskRefiner(context, config, backend) }
 
     @Provides
     @Singleton

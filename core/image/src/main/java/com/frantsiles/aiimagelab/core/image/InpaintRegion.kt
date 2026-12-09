@@ -65,6 +65,14 @@ object InpaintRegion {
         return PixelRect(left, top, right, bottom)
     }
 
+    /** Agranda [bounds] [margin] píxeles por lado sin salirse de la imagen. */
+    fun expand(bounds: PixelRect, margin: Int, imageWidth: Int, imageHeight: Int): PixelRect = PixelRect(
+        (bounds.left - margin).coerceAtLeast(0),
+        (bounds.top - margin).coerceAtLeast(0),
+        (bounds.right + margin).coerceAtMost(imageWidth),
+        (bounds.bottom + margin).coerceAtMost(imageHeight),
+    )
+
     private fun axis(center: Int, side: Int, length: Int): Pair<Int, Int> {
         val size = min(side, length)
         val start = (center - size / 2).coerceIn(0, length - size)

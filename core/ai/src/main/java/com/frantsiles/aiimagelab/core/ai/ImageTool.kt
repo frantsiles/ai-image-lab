@@ -55,11 +55,22 @@ interface ImageTool {
      *
      * @param mask del mismo tamaño que [input]; los píxeles con alfa > 0 marcan la zona a procesar.
      *   Solo la usan las herramientas con [requiresMask].
+     * @param params ajustes por llamada (p. ej. cuánto contexto usar). Las herramientas ignoran los que
+     *   no les aplican; sirven para que un orquestador genere variantes de un mismo modelo.
      */
-    suspend fun process(input: Bitmap, mask: Bitmap? = null): ToolResult<Bitmap>
+    suspend fun process(input: Bitmap, mask: Bitmap? = null, params: ToolParams = ToolParams()): ToolResult<Bitmap>
 
     suspend fun release()
 }
+
+/**
+ * Ajustes opcionales por llamada a [ImageTool.process]. null = usar el valor de la configuración de la herramienta.
+ *
+ * @property contextScale para inpainting: cuánto contexto tomar alrededor de la marca (2 = el doble de su tamaño).
+ */
+data class ToolParams(
+    val contextScale: Float? = null,
+)
 
 sealed interface ToolError {
     /** El modelo no está en el dispositivo (ver models/README.md). */

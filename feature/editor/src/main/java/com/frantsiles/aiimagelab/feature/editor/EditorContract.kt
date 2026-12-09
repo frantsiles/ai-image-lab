@@ -10,7 +10,7 @@ import com.frantsiles.aiimagelab.core.image.MaskStroke
 import com.frantsiles.aiimagelab.core.image.NormalizedRect
 
 /** Herramienta activa en la barra inferior. */
-enum class EditorMode { Idle, Adjust, Crop, Ai, Erase }
+enum class EditorMode { Idle, Adjust, Crop, Ai, Erase, Candidates }
 
 @Immutable
 data class EditorUiState(
@@ -33,17 +33,42 @@ data class EditorUiState(
     val aiBackends: List<InferenceBackend> = emptyList(),
     /** Backend forzado por el usuario; null = automático (orden de preferencia de la config). */
     val forcedBackend: InferenceBackend? = null,
-    /** Modelos disponibles para borrar objetos y el elegido. */
+    /** Modelos disponibles para borrar objetos y el elegido (en modo de un solo resultado). */
     val eraseModels: List<String> = emptyList(),
     val eraseModel: String? = null,
+    /** Hay un modelo para ajustar la marca al contorno del objeto. */
+    val smartMaskAvailable: Boolean = false,
+    /** Máscara ajustada al objeto, para mostrarla sobre la imagen; null si se usan los trazos tal cual. */
+    val smartMask: ImageBitmap? = null,
+    /** Generar varios candidatos y elegir, en vez de un solo resultado. */
+    val exploreCandidates: Boolean = true,
+    val candidates: List<CandidateUi> = emptyList(),
+    val selectedCandidate: Int = NO_SELECTION,
+    /** Foto con el candidato elegido aplicado, para previsualizarla. */
+    val candidatePreview: ImageBitmap? = null,
+    /** Candidatos terminados (bien o con error) y total; null si no se está generando. */
+    val candidateProgress: Pair<Int, Int>? = null,
     val message: EditorMessage? = null,
 ) {
     val hasImage: Boolean get() = image != null
 
     companion object {
+        const val NO_SELECTION = -1
         const val DEFAULT_BRUSH_SIZE = 0.05f
         val BRUSH_SIZE_RANGE = 0.01f..0.15f
     }
+}
+
+/** Un candidato de borrado tal como se muestra en la lista. */
+@Immutable
+data class CandidateUi(
+    val label: String,
+    val thumbnail: ImageBitmap? = null,
+    val durationMs: Long? = null,
+    val backend: InferenceBackend? = null,
+    val error: String? = null,
+) {
+    val isReady: Boolean get() = thumbnail != null
 }
 
 /** Mensajes de un solo uso para la UI; el texto vive en strings.xml. */
@@ -54,6 +79,8 @@ sealed interface EditorMessage {
     data object OutOfMemory : EditorMessage
     data class AiTaskDone(val task: ToolTask, val durationMs: Long, val backend: InferenceBackend) : EditorMessage
     data class AiFailed(val reason: String) : EditorMessage
+    /** Ajuste al objeto listo: qué indicación ganó y cuánto coincide con lo pintado. */
+    data class MaskRefined(val hint: String, val iou: Float) : EditorMessage
 }
 
 sealed interface EditorIntent {
@@ -75,6 +102,12 @@ sealed interface EditorIntent {
     data class ChangeBrushSize(val size: Float) : EditorIntent
     /** Borra lo marcado con el pincel (inpainting). */
     data object ApplyErase : EditorIntent
+    /** Ajusta los trazos al contorno del objeto (máscara inteligente). */
+    data object RefineMask : EditorIntent
+    data object ClearSmartMask : EditorIntent
+    data class SetExplore(val enabled: Boolean) : EditorIntent
+    data class SelectCandidate(val index: Int) : EditorIntent
+    data object ApplyCandidate : EditorIntent
     data object Undo : EditorIntent
     data object Save : EditorIntent
     data object MessageShown : EditorIntent

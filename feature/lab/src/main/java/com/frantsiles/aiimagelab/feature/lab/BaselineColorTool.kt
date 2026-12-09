@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
+import com.frantsiles.aiimagelab.core.ai.ToolParams
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.image.Adjustments
@@ -27,7 +28,7 @@ internal class BaselineColorTool @Inject constructor(
 
     override suspend fun prepare(): ToolResult<Unit> = ToolResult.Success(Unit)
 
-    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> = try {
+    override suspend fun process(input: Bitmap, mask: Bitmap?, params: ToolParams): ToolResult<Bitmap> = try {
         ToolResult.Success(processor.applyAdjustments(input, REFERENCE_ADJUSTMENTS))
     } catch (e: OutOfMemoryError) {
         ToolResult.Failure(ToolError.OutOfMemory)

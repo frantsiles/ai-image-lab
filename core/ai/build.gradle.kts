@@ -18,6 +18,8 @@ android {
 }
 
 dependencies {
+    // Los contratos usan tipos de imagen comunes (trazos, puntos normalizados)
+    api(project(":core:image"))
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.kotlinx.coroutines.test)
     implementation(libs.hilt.android)

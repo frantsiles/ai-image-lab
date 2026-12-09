@@ -131,10 +131,59 @@ class ImageProcessor @Inject constructor() {
         return output
     }
 
+    /**
+     * Agranda la zona opaca de una máscara unos [radius] píxeles hacia afuera. Sirve para que el
+     * borrado incluya el borde y la sombra del objeto, que las máscaras exactas suelen dejar fuera.
+     */
+    fun dilateMask(mask: Bitmap, radius: Float): Bitmap {
+        val output = Bitmap.createBitmap(mask.width, mask.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        if (radius > 0f) {
+            val offset = IntArray(2)
+            val blur = Paint().apply { maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) }
+            val blurred = mask.extractAlpha(blur, offset)
+            // El alfa del desenfoque se multiplica: todo lo que supera ~1/DILATE_ALPHA_GAIN queda opaco
+            val gain = Paint().apply {
+                colorFilter = ColorMatrixColorFilter(
+                    ColorMatrix(
+                        floatArrayOf(
+                            0f, 0f, 0f, 0f, 0f,
+                            0f, 0f, 0f, 0f, 0f,
+                            0f, 0f, 0f, 0f, 0f,
+                            0f, 0f, 0f, DILATE_ALPHA_GAIN, 0f,
+                        ),
+                    ),
+                )
+            }
+            canvas.drawBitmap(blurred, offset[0].toFloat(), offset[1].toFloat(), gain)
+            blurred.recycle()
+        }
+        canvas.drawBitmap(mask, 0f, 0f, null)
+        return output
+    }
+
+    /** Máscara con lo que es opaco en [a] y también en [b] (mismo tamaño). */
+    fun intersectMasks(a: Bitmap, b: Bitmap): Bitmap {
+        val output = a.copy(Bitmap.Config.ARGB_8888, true)
+        val paint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        Canvas(output).drawBitmap(b, 0f, 0f, paint)
+        return output
+    }
+
+    /** Copia de [base] con [patch] dibujado en ([left], [top]), sin máscara. */
+    fun pastePatch(base: Bitmap, patch: Bitmap, left: Int, top: Int): Bitmap {
+        val output = base.copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(output).drawBitmap(patch, left.toFloat(), top.toFloat(), null)
+        return output
+    }
+
     private fun transform(source: Bitmap, matrix: Matrix): Bitmap =
         Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
 
     companion object {
         const val QUARTER_TURN = 90f
+
+        /** Ganancia de alfa al dilatar: 8 hace opaco todo lo que tenga más de ~3 % de alfa tras desenfocar. */
+        private const val DILATE_ALPHA_GAIN = 8f
     }
 }

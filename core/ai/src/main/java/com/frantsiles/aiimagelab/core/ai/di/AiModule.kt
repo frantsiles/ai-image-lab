@@ -1,6 +1,7 @@
 package com.frantsiles.aiimagelab.core.ai.di
 
 import com.frantsiles.aiimagelab.core.ai.ImageTool
+import com.frantsiles.aiimagelab.core.ai.MaskRefiner
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkRunner
 import dagger.Module
 import dagger.Provides
@@ -15,6 +16,9 @@ abstract class AiModule {
     /** Declara el conjunto para que exista aunque ningún módulo registre herramientas todavía. */
     @Multibinds
     abstract fun imageTools(): Set<ImageTool>
+
+    @Multibinds
+    abstract fun maskRefiners(): Set<MaskRefiner>
 
     companion object {
         @Provides

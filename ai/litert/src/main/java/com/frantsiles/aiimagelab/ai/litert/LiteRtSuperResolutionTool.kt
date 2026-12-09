@@ -10,6 +10,7 @@ import android.graphics.Rect
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
+import com.frantsiles.aiimagelab.core.ai.ToolParams
 import com.frantsiles.aiimagelab.core.ai.ToolResult
 import com.frantsiles.aiimagelab.core.ai.ToolTask
 import com.frantsiles.aiimagelab.core.ai.benchmark.BenchmarkConfig
@@ -40,7 +41,7 @@ internal class LiteRtSuperResolutionTool(
 
     override suspend fun prepare(): ToolResult<Unit> = runner.prepare()
 
-    override suspend fun process(input: Bitmap, mask: Bitmap?): ToolResult<Bitmap> {
+    override suspend fun process(input: Bitmap, mask: Bitmap?, params: ToolParams): ToolResult<Bitmap> {
         if (max(input.width, input.height) > config.maxInputDimension) {
             return ToolResult.Failure(ToolError.InputTooLarge(config.maxInputDimension))
         }

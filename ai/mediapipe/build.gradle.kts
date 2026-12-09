@@ -21,7 +21,7 @@ android {
     }
     androidResources {
         // Los .tflite se leen con mmap: no deben ir comprimidos en el APK
-        noCompress += "tflite"
+        noCompress += listOf("tflite", "task")
     }
 }
 
@@ -32,9 +32,18 @@ val downloadSelfieSegmenter = tasks.register<DownloadModelTask>("downloadSelfieS
     outputDir = layout.buildDirectory.dir("generated/models/selfie_segmenter")
 }
 
+// MagicTouch v2 (segmentación interactiva de objetos, Apache 2.0). Ver models/README.md y ADR 0006
+val downloadMagicTouch = tasks.register<DownloadModelTask>("downloadMagicTouch") {
+    url = "https://storage.googleapis.com/mediapipe-models/interactive_segmenter_v2/magic_touch/int8/latest/" +
+        "interactive_segmentation.task"
+    fileName = "interactive_segmentation.task"
+    outputDir = layout.buildDirectory.dir("generated/models/magic_touch")
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(downloadSelfieSegmenter, DownloadModelTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadMagicTouch, DownloadModelTask::outputDir)
     }
 }
 

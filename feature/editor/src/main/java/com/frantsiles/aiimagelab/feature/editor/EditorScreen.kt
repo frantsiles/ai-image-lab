@@ -44,6 +44,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -138,12 +140,13 @@ internal fun EditorScreen(
                     EmptyState(onOpen = openPicker)
                 } else {
                     EditableImage(
-                        image = image,
+                        image = state.candidatePreview ?: image,
                         adjustments = state.adjustments,
                         cropRect = state.cropRect.takeIf { state.mode == EditorMode.Crop },
                         showCheckerboard = state.hasTransparency,
                         onCropChange = { onIntent(EditorIntent.ChangeCrop(it)) },
                         eraseStrokes = state.strokes.takeIf { state.mode == EditorMode.Erase },
+                        smartMask = state.smartMask.takeIf { state.mode == EditorMode.Erase },
                         brushSize = state.brushSize,
                         onStrokeFinished = { onIntent(EditorIntent.AddStroke(it)) },
                     )
@@ -180,6 +183,7 @@ private fun EditableImage(
     showCheckerboard: Boolean,
     onCropChange: (NormalizedRect) -> Unit,
     eraseStrokes: List<MaskStroke>?,
+    smartMask: ImageBitmap?,
     brushSize: Float,
     onStrokeFinished: (MaskStroke) -> Unit,
 ) {
@@ -207,6 +211,17 @@ private fun EditableImage(
             )
             if (cropRect != null) {
                 CropOverlay(rect = cropRect, onRectChange = onCropChange, modifier = Modifier.fillMaxSize())
+            }
+            if (smartMask != null) {
+                // Máscara ajustada en el color principal, para distinguirla de los trazos
+                Image(
+                    bitmap = smartMask,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds,
+                    alpha = SMART_MASK_ALPHA,
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary, BlendMode.SrcIn),
+                )
             }
             if (eraseStrokes != null) {
                 MaskOverlay(
@@ -246,6 +261,7 @@ private fun EditorBottomBar(state: EditorUiState, onIntent: (EditorIntent) -> Un
         EditorMode.Adjust -> AdjustPanel(state, onIntent)
         EditorMode.Ai -> AiPanel(state, onIntent)
         EditorMode.Erase -> ErasePanel(state, onIntent)
+        EditorMode.Candidates -> CandidatesPanel(state, onIntent)
         EditorMode.Crop -> ConfirmBar(
             busy = state.isBusy,
             onCancel = { onIntent(EditorIntent.CancelMode) },
@@ -341,7 +357,19 @@ private fun ErasePanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(stringResource(R.string.editor_erase_hint), style = MaterialTheme.typography.bodyMedium)
-            if (state.eraseModels.size > 1) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.editor_explore),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = state.exploreCandidates,
+                    onCheckedChange = { onIntent(EditorIntent.SetExplore(it)) },
+                    enabled = !state.isBusy,
+                )
+            }
+            if (!state.exploreCandidates && state.eraseModels.size > 1) {
                 ChipRow(
                     label = stringResource(R.string.editor_model),
                     options = state.eraseModels,
@@ -355,10 +383,24 @@ private fun ErasePanel(state: EditorUiState, onIntent: (EditorIntent) -> Unit) {
             LabeledSlider(R.string.editor_brush_size, state.brushSize, EditorUiState.BRUSH_SIZE_RANGE) {
                 onIntent(EditorIntent.ChangeBrushSize(it))
             }
+            // Dos filas: herramientas del pincel arriba, confirmar abajo (en una sola no caben)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onIntent(EditorIntent.UndoStroke) }, enabled = hasStrokes && !state.isBusy) {
                     Text(stringResource(R.string.editor_undo_stroke))
                 }
+                if (state.smartMaskAvailable) {
+                    if (state.smartMask == null) {
+                        TextButton(onClick = { onIntent(EditorIntent.RefineMask) }, enabled = hasStrokes && !state.isBusy) {
+                            Text(stringResource(R.string.editor_refine_mask))
+                        }
+                    } else {
+                        TextButton(onClick = { onIntent(EditorIntent.ClearSmartMask) }, enabled = !state.isBusy) {
+                            Text(stringResource(R.string.editor_clear_refine))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { onIntent(EditorIntent.CancelMode) }, enabled = !state.isBusy) {
                     Text(stringResource(R.string.editor_cancel))
@@ -460,8 +502,12 @@ private fun messageText(message: EditorMessage): String = when (message) {
         message.backend.name,
     )
     is EditorMessage.AiFailed -> stringResource(R.string.editor_msg_ai_failed, message.reason)
+    is EditorMessage.MaskRefined ->
+        stringResource(R.string.editor_msg_mask_refined, message.hint, (message.iou * PERCENT).toInt())
 }
 
+private const val SMART_MASK_ALPHA = 0.5f
+private const val PERCENT = 100
 private val CheckerCell: Dp = 12.dp
 private val CheckerLight = Color(0xFFE6E6E6)
 private val CheckerDark = Color(0xFFBDBDBD)

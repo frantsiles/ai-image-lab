@@ -22,6 +22,14 @@
     <string name="editor_brush_size">Tamaño del pincel</string>
     <string name="editor_undo_stroke">Deshacer trazo</string>
     <string name="editor_erase_apply">Borrar</string>
+    <string name="editor_explore">Generar varias opciones y elegir</string>
+    <string name="editor_refine_mask">Ajustar al objeto</string>
+    <string name="editor_clear_refine">Quitar ajuste</string>
+    <string name="editor_candidates_progress">Generando opciones: %1$d de %2$d</string>
+    <string name="editor_candidates_pick">Toca una opción para verla y elige la mejor</string>
+    <string name="editor_candidates_use">Usar esta</string>
+    <string name="editor_candidate_failed">Falló</string>
+    <string name="editor_msg_mask_refined">Ajustado al objeto (%1$s, coincide %2$d %%)</string>
     <string name="editor_apply">Aplicar</string>
     <string name="editor_cancel">Cancelar</string>
     <string name="editor_reset">Restablecer</string>

@@ -45,4 +45,9 @@ class InpaintRegionTest {
         val rect = InpaintRegion.contextRect(PixelRect(100, 50, 200, 150), 600, 300, contextScale = 2f, minSide = 512)
         assertEquals(PixelRect(0, 0, 512, 300), rect)
     }
+
+    @Test
+    fun `expand agranda la caja sin salirse de la imagen`() {
+        assertEquals(PixelRect(0, 40, 130, 100), InpaintRegion.expand(PixelRect(10, 60, 110, 90), 20, 130, 100))
+    }
 }
