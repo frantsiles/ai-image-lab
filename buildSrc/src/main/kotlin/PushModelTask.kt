@@ -41,6 +41,9 @@ abstract class PushModelTask @Inject constructor(private val exec: ExecOperation
         val target = "/sdcard/Android/data/${applicationId.get()}/files/${deviceDir.get()}"
         exec.exec { commandLine(adbPath, "shell", "mkdir", "-p", target) }
         exec.exec { commandLine(listOf(adbPath, "push") + files.files.map { it.path } + target) }
+        // adb crea la carpeta como `shell` con permisos 2770: en algunos equipos (MagicOS 8 en el Honor 90)
+        // la app no puede entrar. Se da lectura a todos, como al resto de su carpeta de archivos.
+        exec.exec { commandLine(adbPath, "shell", "chmod", "-R", "a+rX", target) }
         logger.lifecycle("Modelos copiados a $target")
     }
 }

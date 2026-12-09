@@ -273,7 +273,8 @@ class EditorViewModel @Inject constructor(
                     }
                     is ToolResult.Failure -> {
                         lastError = result.error
-                        break
+                        // El backend falló al procesar (p. ej. un bug del delegado GPU): se prueba el siguiente
+                        if (result.error is ToolError.BackendUnavailable) continue else break
                     }
                 }
             }

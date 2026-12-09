@@ -55,6 +55,32 @@ Opciones revisadas:
    tiempos por etapa, guardar en la galería y «Editar» (pasa la imagen al editor por `SharedImageInbox`).
    CPU es el backend inicial (`GenerateConfig.backendPreference`).
 
+## Honor 90 (2026-12-09)
+
+Snapdragon 7 Gen 1 (SM7450), Adreno 644, 12 GB (unos 6 GB libres), Android 14 (MagicOS).
+
+| SDXS 512×512 (en la app) | Total | UNet |
+|---|---|---|
+| CPU | 17,4 s | 13,0 s |
+| GPU OpenCL, primera vez (ajuste de kernels) | 62,1 s | 42,1 s |
+| GPU OpenCL, con caché | 21,3 s | 14,8 s |
+
+La imagen es idéntica en CPU y GPU con la misma semilla. En el Adreno la GPU queda casi a la par de la CPU,
+a diferencia del Mali del Note 20 (4 a 5 veces más lenta). CPU sigue siendo el backend inicial.
+
+En MagicOS la carpeta que crea `adb push` dentro de `Android/data/<paquete>/files` queda como `shell` con
+permisos 2770 y la app no puede entrar («Falta el modelo»). `PushModelTask` ahora hace `chmod -R a+rX`.
+
+Resto de herramientas en el laboratorio del Honor 90 (mediana):
+
+| Herramienta | CPU | GPU |
+|---|---|---|
+| Borrar objetos, big-LaMa (1024 px) | 25,6 s | 1,05 s |
+| Borrar objetos, MI-GAN (1024 px) | 2,24 s | 0,28 s |
+| Mejorar resolución ×4, Real-ESRGAN (256 → 1024 px) | 15,3 s | 1,37 s |
+| Quitar fondo, Selfie Segmenter (1024 px) | 38 ms | falla (ver ADR 0002) |
+| Referencia: matriz de color (Skia) | 12,6 ms | — |
+
 ## Consecuencias
 
 - El tokenizador de MNN para SD exige `tokenizer.mtok`; al usar la API de módulos con un tokenizador

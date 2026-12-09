@@ -68,7 +68,7 @@ internal class MediaPipeImageEmbedder(
     }
 
     override suspend fun release() = withContext(dispatcher) {
-        embedder?.close()
+        embedder?.closeQuietly(javaClass.simpleName)
         embedder = null
     }
 }

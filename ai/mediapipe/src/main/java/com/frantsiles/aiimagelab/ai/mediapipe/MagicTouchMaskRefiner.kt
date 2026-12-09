@@ -89,7 +89,7 @@ internal class MagicTouchMaskRefiner(
         }
 
     override suspend fun release() = withContext(dispatcher) {
-        segmenter?.close()
+        segmenter?.closeQuietly(javaClass.simpleName)
         segmenter = null
         lastSource = null
         lastSize = null

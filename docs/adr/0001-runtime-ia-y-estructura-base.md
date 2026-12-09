@@ -11,7 +11,7 @@ Los equipos de prueba son:
 | Equipo | SoC | GPU | RAM | Android |
 |---|---|---|---|---|
 | Galaxy Note 20 Ultra (SM-N985F) | Exynos 990 | Mali-G77 MP11 | 8 GB | 13 |
-| Honor 90 (REA-NX9) | Snapdragon 7 Gen 1 Accelerated | Adreno 644 | 8/12 GB (por confirmar) | 13+ |
+| Honor 90 (REA-NX9) | Snapdragon 7 Gen 1 Accelerated (SM7450) | Adreno 644 | 12 GB | 14 (MagicOS) |
 
 El NPU del Exynos 990 no es accesible de forma práctica: NNAPI está obsoleta desde Android 15 y Samsung
 no ofrece un SDK público. El Honor 90 tiene NPU Hexagon, pero apostar a él dejaría fuera al otro equipo.

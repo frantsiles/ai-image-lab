@@ -2,6 +2,7 @@ package com.frantsiles.aiimagelab.ai.mediapipe
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.ai.ToolError
@@ -50,6 +51,13 @@ internal class MediaPipeBackgroundRemovalTool(
 
     private var segmenter: ImageSegmenter? = null
 
+    /**
+     * Timestamp de la próxima imagen. Se usa el modo VIDEO con timestamps propios y crecientes:
+     * en el modo IMAGE MediaPipe los genera solo y en la GPU del Honor 90 (Adreno 644) se desfasan
+     * en 1 µs entre flujos del grafo ("Packet timestamp mismatch") y la segmentación falla siempre.
+     */
+    private var nextTimestampMs = 0L
+
     override suspend fun prepare(): ToolResult<Unit> = withContext(dispatcher) {
         if (segmenter != null) return@withContext ToolResult.Success(Unit)
         try {
@@ -59,11 +67,12 @@ internal class MediaPipeBackgroundRemovalTool(
                 .build()
             val options = ImageSegmenter.ImageSegmenterOptions.builder()
                 .setBaseOptions(baseOptions)
-                .setRunningMode(RunningMode.IMAGE)
+                .setRunningMode(RunningMode.VIDEO)
                 .setOutputConfidenceMasks(true)
                 .setOutputCategoryMask(false)
                 .build()
             segmenter = ImageSegmenter.createFromOptions(context, options)
+            nextTimestampMs = 0L
             ToolResult.Success(Unit)
         } catch (e: Exception) {
             val reason = e.message ?: e.javaClass.simpleName
@@ -85,7 +94,7 @@ internal class MediaPipeBackgroundRemovalTool(
             else Bitmap.createScaledBitmap(input, modelWidth, modelHeight, true)
             // Ojo: el MPImage NO se cierra. MPImage.close() recicla el Bitmap que envuelve, y aquí
             // puede ser la imagen del llamador (que el editor y el laboratorio siguen usando).
-            val result = current.segment(BitmapImageBuilder(modelInput).build())
+            val result = current.segmentForVideo(BitmapImageBuilder(modelInput).build(), nextTimestampMs++)
             if (modelInput !== input) modelInput.recycle()
             val masks = result.confidenceMasks().orElse(null).orEmpty()
             if (masks.isEmpty()) {
@@ -102,12 +111,19 @@ internal class MediaPipeBackgroundRemovalTool(
         } catch (e: OutOfMemoryError) {
             ToolResult.Failure(ToolError.OutOfMemory)
         } catch (e: Exception) {
-            ToolResult.Failure(ToolError.Failed(e))
+            Log.e(LOG_TAG, "Falló $id", e)
+            // En GPU el fallo es del delegado (p. ej. en el Adreno 644 del Honor 90 la máscara llega en
+            // media precisión y MediaPipe la lee como float32): se informa como backend no disponible
+            // para que el editor pase al siguiente backend.
+            ToolResult.Failure(
+                if (backend == InferenceBackend.CPU) ToolError.Failed(e)
+                else ToolError.BackendUnavailable(backend, e.message ?: e.javaClass.simpleName),
+            )
         }
     }
 
     override suspend fun release() = withContext(dispatcher) {
-        segmenter?.close()
+        segmenter?.closeQuietly(id)
         segmenter = null
     }
 
@@ -123,5 +139,9 @@ internal class MediaPipeBackgroundRemovalTool(
         InferenceBackend.CPU -> Delegate.CPU
         InferenceBackend.GPU -> Delegate.GPU
         InferenceBackend.NPU -> Delegate.NPU
+    }
+
+    private companion object {
+        const val LOG_TAG = "MediaPipeTools"
     }
 }

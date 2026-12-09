@@ -32,3 +32,11 @@ de prueba y poder medirse en CPU y en GPU.
   `arm64-v8a`, que es lo que usan los dos equipos.
 - La imagen sintética del laboratorio no tiene personas, así que la vista previa del resultado sale
   transparente. Los tiempos sí son representativos.
+- **Honor 90 (Adreno 644), MediaPipe 1.3.0:** la segmentación en GPU falla siempre. La máscara de
+  confianza llega en media precisión y MediaPipe la lee como float32 (`Expected buffer size 2097152 got:
+  4194304`). En modo IMAGE se veía como un desfase de timestamps (`Packet timestamp mismatch`) y el error
+  salía de nuevo en `close()`, cerrando la app. Desde 2026-12-09:
+  - La herramienta usa el modo VIDEO con timestamps propios y crecientes; el error real queda a la vista.
+  - Un fallo en GPU al procesar se informa como `BackendUnavailable`, y el editor pasa al siguiente
+    backend (CPU, 38 ms en el Honor).
+  - Las tareas de MediaPipe se cierran con `closeQuietly`: un error del grafo al liberar ya no tumba la app.
