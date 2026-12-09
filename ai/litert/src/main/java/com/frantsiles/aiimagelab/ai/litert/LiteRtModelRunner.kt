@@ -12,13 +12,21 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
+/** De dónde se carga un modelo LiteRT. */
+internal sealed interface ModelSource {
+    /** Dentro del APK (lo descarga Gradle a los assets). */
+    data class Asset(val path: String) : ModelSource
+    /** Archivo en el teléfono, para modelos demasiado grandes para el APK. */
+    data class File(val file: java.io.File) : ModelSource
+}
+
 /**
- * Ciclo de vida de un modelo LiteRT (CompiledModel) con entradas float y una salida float.
+ * Ciclo de vida de un modelo LiteRT (CompiledModel) con entradas y salidas float.
  * Todo ocurre en un hilo propio: el acelerador GPU queda atado al hilo que creó el modelo.
  */
 internal class LiteRtModelRunner(
     private val context: Context,
-    private val modelAssetPath: String,
+    private val source: ModelSource,
     private val backend: InferenceBackend,
     threadName: String,
 ) {
@@ -34,6 +42,10 @@ internal class LiteRtModelRunner(
         private val inputs: List<TensorBuffer>,
         private val outputs: List<TensorBuffer>,
     ) {
+        /** Búferes por nombre de la firma; se crean la primera vez que se piden. */
+        private val namedInputs = HashMap<String, TensorBuffer>()
+        private val namedOutputs = HashMap<String, TensorBuffer>()
+
         /**
          * Escribe cada entrada en su tensor (en el orden de la firma del modelo), ejecuta
          * y devuelve el primer tensor de salida.
@@ -45,9 +57,23 @@ internal class LiteRtModelRunner(
             return outputs[0].readFloat()
         }
 
+        /**
+         * Para modelos con varias salidas: entradas y salidas por su nombre en la firma, así no
+         * depende del orden en que LiteRT las lista (que puede ser alfabético: output_0, output_1, output_10…).
+         */
+        fun runNamed(input: Map<String, FloatArray>, outputNames: List<String>): Map<String, FloatArray> {
+            val inputBuffers = input.mapValues { (name, values) ->
+                namedInputs.getOrPut(name) { model.createInputBuffer(name) }.also { it.writeFloat(values) }
+            }
+            val outputBuffers = outputNames.associateWith { name ->
+                namedOutputs.getOrPut(name) { model.createOutputBuffer(name) }
+            }
+            model.run(inputBuffers, outputBuffers)
+            return outputBuffers.mapValues { (_, buffer) -> buffer.readFloat() }
+        }
+
         internal fun close() {
-            inputs.forEach { it.close() }
-            outputs.forEach { it.close() }
+            (inputs + outputs + namedInputs.values + namedOutputs.values).forEach { it.close() }
             model.close()
             environment.close()
         }
@@ -60,7 +86,10 @@ internal class LiteRtModelRunner(
         try {
             environment = Environment.create()
             val options = CompiledModel.Options(backend.toAccelerator()).disableAutoFallbackToCpu()
-            val model = CompiledModel.create(context.assets, modelAssetPath, options, environment)
+            val model = when (source) {
+                is ModelSource.Asset -> CompiledModel.create(context.assets, source.path, options, environment)
+                is ModelSource.File -> CompiledModel.create(source.file.path, options, environment)
+            }
             session = Session(environment, model, model.createInputBuffers(), model.createOutputBuffers())
             ToolResult.Success(Unit)
         } catch (e: Exception) {

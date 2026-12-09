@@ -565,7 +565,12 @@ class EditorViewModel @Inject constructor(
 
     private companion object {
         /** Tareas de IA que ofrece el editor, en el orden en que se muestran. */
-        val AI_TASKS = listOf(ToolTask.INPAINTING, ToolTask.BACKGROUND_REMOVAL, ToolTask.SUPER_RESOLUTION)
+        val AI_TASKS = listOf(
+            ToolTask.INPAINTING,
+            ToolTask.FACE_RESTORATION,
+            ToolTask.BACKGROUND_REMOVAL,
+            ToolTask.SUPER_RESOLUTION,
+        )
         /** Lado máximo de las miniaturas de candidatos, en píxeles. */
         const val THUMBNAIL_SIZE = 320
         const val PERCENT = 100

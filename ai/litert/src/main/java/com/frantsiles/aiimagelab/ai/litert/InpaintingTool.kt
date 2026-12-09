@@ -42,7 +42,7 @@ internal class InpaintingTool(
     override fun benchmarkConfig(default: BenchmarkConfig) =
         if (slow) default.copy(warmupRuns = 1, measuredRuns = config.slowModelBenchmarkRuns) else default
 
-    private val runner = LiteRtModelRunner(context, model.assetPath, backend, "litert-$id")
+    private val runner = LiteRtModelRunner(context, ModelSource.Asset(model.assetPath), backend, "litert-$id")
 
     override suspend fun prepare(): ToolResult<Unit> = runner.prepare()
 

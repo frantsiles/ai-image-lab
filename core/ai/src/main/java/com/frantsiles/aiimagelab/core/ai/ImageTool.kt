@@ -16,6 +16,8 @@ enum class ToolTask {
     SUPER_RESOLUTION,
     /** Borra lo marcado en la máscara y rellena el hueco (inpainting). Requiere máscara. */
     INPAINTING,
+    /** Encuentra los rostros y los rehace con más detalle; el resto de la imagen no cambia. */
+    FACE_RESTORATION,
 }
 
 /**
@@ -82,6 +84,8 @@ sealed interface ToolError {
     data class InputTooLarge(val maxInputDimension: Int) : ToolError
     /** La herramienta necesita una máscara y no se pasó, o está vacía. */
     data object MaskRequired : ToolError
+    /** No había nada que procesar en la imagen (p. ej. ningún rostro). [what] va en plural: "rostros". */
+    data class NothingDetected(val what: String) : ToolError
     data class Failed(val cause: Throwable) : ToolError
 }
 
@@ -91,6 +95,7 @@ fun ToolError.describe(): String = when (this) {
     is ToolError.BackendUnavailable -> "$backend no disponible: $reason"
     is ToolError.OutOfMemory -> "Sin memoria suficiente"
     is ToolError.MaskRequired -> "marca primero la zona a borrar"
+    is ToolError.NothingDetected -> "no se encontraron $what en la imagen"
     is ToolError.InputTooLarge -> "la imagen supera $maxInputDimension px por lado; recórtala o redúcela primero"
     is ToolError.Failed -> cause.message ?: cause.javaClass.simpleName
 }

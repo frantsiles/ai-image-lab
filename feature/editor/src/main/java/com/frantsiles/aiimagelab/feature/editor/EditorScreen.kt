@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Crop
@@ -562,6 +563,7 @@ private fun ToolTask.icon(): ImageVector = when (this) {
     ToolTask.INPAINTING -> Icons.Default.AutoFixNormal
     ToolTask.BACKGROUND_REMOVAL -> Icons.Default.AutoFixHigh
     ToolTask.SUPER_RESOLUTION -> Icons.Default.HighQuality
+    ToolTask.FACE_RESTORATION -> Icons.Default.Face
     ToolTask.REFERENCE -> Icons.Default.Tune
 }
 
@@ -569,6 +571,7 @@ private fun ToolTask.labelRes(): Int = when (this) {
     ToolTask.INPAINTING -> R.string.editor_ai_inpainting
     ToolTask.BACKGROUND_REMOVAL -> R.string.editor_ai_remove_bg
     ToolTask.SUPER_RESOLUTION -> R.string.editor_ai_super_resolution
+    ToolTask.FACE_RESTORATION -> R.string.editor_ai_face_restoration
     ToolTask.REFERENCE -> R.string.editor_tool_adjust
 }
 

@@ -23,7 +23,7 @@ Laboratorio de una app Android para **editar y generar imágenes con IA que corr
 | `feature/generate` | Pantalla de generación de imágenes |
 | `feature/lab` | Pantalla del laboratorio y herramienta de referencia en CPU |
 | `ai/mediapipe` | Herramientas con MediaPipe: quitar fondo y ajustar la marca al objeto (CPU y GPU) |
-| `ai/litert` | Herramientas con LiteRT: mejorar resolución ×4 y borrar objetos con MI-GAN o big-LaMa (CPU y GPU) |
+| `ai/litert` | Herramientas con LiteRT: mejorar resolución ×4, borrar objetos con MI-GAN o big-LaMa y corregir rostros con GFPGAN (CPU y GPU) |
 | `ai/mnn` | Generar imágenes a partir de texto con SDXS-512 sobre MNN (pesos int8 o fp16, CPU y GPU); compila MNN y su conversor desde el código |
 | `ai/orchestration` | Orquestador de borrado: máscara inteligente, varios candidatos, puntuación automática y registro de elecciones |
 | `buildSrc` | Tareas de Gradle: descargar, cuantizar y copiar modelos; compilar MNN |
@@ -58,6 +58,22 @@ Con int8 en CPU tarda unos 5,5 s en el Note 20 y 7 s en el Honor 90 (512×512); 
 El conversor se compila con el compilador de la computadora (Linux). Detalle en las ADR
 [0009](docs/adr/0009-generacion-de-imagenes-con-sdxs-sobre-mnn.md) y
 [0010](docs/adr/0010-pesos-int8-para-sdxs.md).
+
+## Corregir rostros
+
+Rehace las caras deformes o borrosas (típicas de las imágenes generadas) y deja el resto igual.
+
+1. Copia el modelo al teléfono (431 MB; solo la primera vez):
+
+   ```bash
+   ANDROID_SERIAL=<serial> ./gradlew :ai:litert:pushGfpgan
+   ```
+
+2. En el editor, abre el panel **IA** y toca **Corregir rostros**. Encuentra todas las caras de la
+   imagen y corrige cada una.
+
+Tarda alrededor de 1 s en GPU (Note 20 y Honor 90) y 13 a 17 s en CPU. Con caras muy chicas conviene
+primero **Mejorar resolución ×4**. Detalle en la [ADR 0011](docs/adr/0011-corregir-rostros-con-gfpgan.md).
 
 ## Abrir fotos rápido
 

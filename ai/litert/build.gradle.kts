@@ -50,6 +50,27 @@ val downloadBigLama = tasks.register<DownloadModelTask>("downloadBigLama") {
     outputDir = layout.buildDirectory.dir("generated/models/big_lama")
 }
 
+// GFPGAN v1.4 (TencentARC, Apache-2.0) convertido a LiteRT por litert-community, con el detector de
+// caras YuNet. Pesa 431 MB: no va en el APK, se baja a models/ y se copia al teléfono con pushGfpgan.
+// Ver models/README.md y ADR 0011
+val gfpganDir = rootProject.layout.projectDirectory.dir("models/gfpgan-v1.4")
+val downloadGfpgan = tasks.register<DownloadModelFilesTask>("downloadGfpgan") {
+    baseUrl = "https://huggingface.co/litert-community/GFPGAN-v1.4-LiteRT/resolve/c741afa3b8a38e932ba17974035400ba6a582252"
+    files = mapOf(
+        "gfpgan_fp16.tflite" to "6b792e1c33eb93b8115c57086042a440adf4072c60349d85beb266821d2b3dfe",
+        "yunet_fp16.tflite" to "ced5f52bef6e76ad4a66d1055b2b404336ceafbae8eeac8fed6aa9c7b2e4d776",
+    )
+    outputDir = gfpganDir
+}
+
+tasks.register<PushModelTask>("pushGfpgan") {
+    dependsOn(downloadGfpgan)
+    files.from(downloadGfpgan.map { task -> task.files.get().keys.map { task.outputDir.file(it) } })
+    applicationId = "com.frantsiles.aiimagelab"
+    deviceDir = "models/gfpgan-v1.4"
+    adb = androidComponents.sdkComponents.adb
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(downloadRealEsrgan, DownloadModelTask::outputDir)

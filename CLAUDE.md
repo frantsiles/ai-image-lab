@@ -18,4 +18,5 @@ App Android (laboratorio) para editar y generar imágenes con modelos de IA **lo
 - El Note 20 Ultra puede aparecer varias veces en `adb devices` (USB + Wi-Fi): usar `adb -s <serial>`
 - Nuevas herramientas de IA: implementar `ImageTool` y registrarlas con `@Binds @IntoSet`; los generadores de texto a imagen implementan `ImageGenerator`
 - MNN se compila desde el código en `.mnn/` (ignorado); SDXS se copia al teléfono con `./gradlew :ai:mnn:pushSdxsInt8` (int8, la que usa la app al empezar; se cuantiza en la computadora con el conversor de MNN parchado en `ai/mnn/patches/`) o `pushSdxs` (fp16)
+- GFPGAN (corregir rostros) se copia al teléfono con `./gradlew :ai:litert:pushGfpgan`
 - `adb` disponible en `platform-tools`

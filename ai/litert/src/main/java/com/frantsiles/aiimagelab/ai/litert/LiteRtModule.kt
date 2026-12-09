@@ -1,6 +1,8 @@
 package com.frantsiles.aiimagelab.ai.litert
 
 import android.content.Context
+import com.frantsiles.aiimagelab.ai.litert.face.FaceRestorationConfig
+import com.frantsiles.aiimagelab.ai.litert.face.FaceRestorationTool
 import com.frantsiles.aiimagelab.core.ai.ImageTool
 import com.frantsiles.aiimagelab.core.ai.InferenceBackend
 import com.frantsiles.aiimagelab.core.image.ImageProcessor
@@ -39,6 +41,20 @@ internal object LiteRtModule {
             InpaintingTool(context, processor, config, MiGanModel, backend),
             InpaintingTool(context, processor, config, BigLamaModel, backend, slow = true),
         )
+    }
+
+    @Provides
+    @Singleton
+    fun provideFaceRestorationConfig(): FaceRestorationConfig = FaceRestorationConfig()
+
+    @Provides
+    @Singleton
+    @ElementsIntoSet
+    fun provideFaceRestorationTools(
+        @ApplicationContext context: Context,
+        config: FaceRestorationConfig,
+    ): Set<ImageTool> = BACKENDS.mapTo(LinkedHashSet()) { backend ->
+        FaceRestorationTool(context, config, backend)
     }
 
     @Provides

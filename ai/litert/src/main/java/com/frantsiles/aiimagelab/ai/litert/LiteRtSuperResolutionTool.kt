@@ -37,7 +37,7 @@ internal class LiteRtSuperResolutionTool(
     override val task = ToolTask.SUPER_RESOLUTION
     override fun benchmarkConfig(default: BenchmarkConfig) = default.copy(inputSize = config.benchmarkInputSize)
 
-    private val runner = LiteRtModelRunner(context, config.modelAssetPath, backend, "litert-$id")
+    private val runner = LiteRtModelRunner(context, ModelSource.Asset(config.modelAssetPath), backend, "litert-$id")
 
     override suspend fun prepare(): ToolResult<Unit> = runner.prepare()
 
